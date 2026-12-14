@@ -1,31 +1,27 @@
-# Built things
-_Debug/
-Compiled/
+# Node/React
+node_modules/
+dist/
+build/
 
-# AudioCache can be rebuilt from sources
-AudioCache/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
-# Lockfile
-_OpenInEditor.lock
+# Local secrets
+.env
+.env.*
+!.env.example
 
-# User settings
-Game.agf.user
-*.crm.user
+# Caches and test output
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Backups
-Game.agf.bak
-backup_acsprset.spr
-
-# Memory dumps
-*.dmp
-
-# Temporary files
-# temporarily created during sprite or room background compression
-~aclzw.tmp
-# temporary, main game data, before getting packed into exe
-game28.dta
-# temporary build of the game before being moved to Compiled/ folder
-*.exe
-
-# Log files
-warnings.log
+# Local files
+.DS_Store
+Thumbs.db
+*.log
