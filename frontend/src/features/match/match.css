@@ -1,0 +1,35 @@
+.match-content { width: min(1040px, calc(100% - 80px)); margin: 48px auto 70px; }
+.match-intro { margin-bottom: 28px; }
+.match-intro > p:last-child, .match-input-panel > p, .report-heading p, .report-disclaimer { color: #77847b; font-size: 13px; line-height: 1.65; }
+.match-input-panel, .match-report { padding: 26px; border: 1px solid #e4e8df; border-radius: 10px; background: #fff; }
+.match-input-panel h2, .report-heading h2 { margin: 0; color: #304038; font-family: Georgia, 'Times New Roman', serif; font-size: 25px; font-weight: 400; }
+.match-input-panel > p { margin: 8px 0 20px; }
+.match-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.match-fields label { display: flex; flex-direction: column; gap: 8px; color: #526158; font-size: 12px; font-weight: 650; }
+.match-fields textarea { width: 100%; min-height: 230px; padding: 12px; border: 1px solid #dfe5dc; border-radius: 6px; background: #fdfdfb; color: #34423a; font: inherit; font-size: 13px; font-weight: 400; line-height: 1.55; resize: vertical; }
+.match-fields textarea:focus { outline: 2px solid #a3b8a7; outline-offset: 1px; }
+.match-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.match-input-panel .notice, .match-input-panel .error-message { margin: 14px 0 0; font-size: 12px; }
+.match-report { margin-top: 20px; }
+.report-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.report-heading p { margin: 7px 0 0; }
+.report-heading .form-kicker { margin: 0 0 7px; font-size: 9px; color: #9a806b; }
+.coverage-number { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; color: #587561; }
+.coverage-number strong { font-family: Georgia, serif; font-size: 32px; font-weight: 400; }
+.coverage-number span, .report-empty { color: #77847b; font-size: 11px; }
+.evidence-list { display: grid; gap: 10px; margin-top: 20px; }
+.evidence-card { padding: 15px; border: 1px solid #e7eae3; border-radius: 7px; background: #fbfcf9; }
+.evidence-title { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.evidence-title h3 { margin: 0; color: #35463a; font-size: 14px; }
+.evidence-card p { display: flex; gap: 10px; margin: 9px 0 0; color: #647168; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.evidence-card p strong { min-width: 105px; color: #47574b; font-size: 11px; }
+.evidence-card .evidence-missing { color: #92684e; }
+.report-disclaimer { margin: 16px 0 0; font-size: 11px; }
+@media (max-width: 700px) {
+  .match-content { width: calc(100% - 32px); margin-top: 30px; }
+  .match-input-panel, .match-report { padding: 18px; }
+  .match-fields { grid-template-columns: 1fr; }
+  .match-fields textarea { min-height: 150px; }
+  .report-heading { align-items: flex-start; }
+  .evidence-card p { flex-direction: column; gap: 2px; }
+}

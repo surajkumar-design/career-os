@@ -1,0 +1,15 @@
+.brand { display: inline-flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; font-size: 19px; font-weight: 700; letter-spacing: -0.7px; }
+
+.brand-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px 9px 9px 3px; color: #fff; background: var(--green); font-family: Georgia, serif; font-size: 18px; font-weight: 500; font-style: italic; }
+
+.brand-light { color: #879189; font-weight: 400; }
+
+.form-kicker { margin: 0 0 10px; color: #9a806b; text-transform: uppercase; letter-spacing: 0.13em; font-size: 9px; font-weight: 700; }
+
+.loading-screen { min-height: 100svh; display: flex; align-items: center; justify-content: center; gap: 12px; color: #829087; background: #faf9f5; font-size: 12px; }
+
+.loading-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px 9px 9px 3px; background: #42685a; color: #fff; font-family: Georgia, serif; font-size: 18px; font-style: italic; }
+
+.dashboard-empty .loading-mark { margin-bottom: 9px; animation: settle 1.3s ease-in-out infinite alternate; }
+
+.modal-heading .form-kicker { margin-bottom: 7px; }
