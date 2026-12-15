@@ -58,6 +58,13 @@ export default function MatchView({ application, onBack }) {
   }
   const ready = match.resumeText.trim().length >= 20 && match.jobDescription.trim().length >= 20
   const disabled = Boolean(match.loading || match.busy)
+  const handleUpload = (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || disabled) return
+    if (match.resumeText.trim() && !window.confirm('Replace the current resume text with text from this file?')) return
+    match.upload(file)
+  }
 
   return (
     <main className="dashboard-shell match-page">
@@ -73,8 +80,14 @@ export default function MatchView({ application, onBack }) {
         </div>
         <section className="match-input-panel" aria-labelledby="match-input-title">
           <h2 id="match-input-title">Compare the texts</h2>
-          <p>Paste the job description and your resume. Analyze sends both texts to the Career OS API. Save stores them with this application in Supabase.</p>
+          <p>Paste the job description and upload a resume or enter its text. The API extracts uploaded text for review. Save stores the texts and report in Supabase.</p>
           <form onSubmit={(event) => { event.preventDefault(); if (ready && !disabled) match.analyze() }}>
+            <div className="resume-upload">
+              <label htmlFor="resume-file">Upload resume</label>
+              <input id="resume-file" type="file" accept=".pdf,.docx" onChange={handleUpload} disabled={disabled} aria-describedby="resume-file-help" />
+              <span id="resume-file-help">PDF or DOCX, up to 5 MB. Scanned PDFs need OCR first. The original file is not saved.</span>
+              {match.busy === 'uploading' && <span role="status">Extracting resume text…</span>}
+            </div>
             <div className="match-fields">
               <label>Job description
                 <textarea value={match.jobDescription} onChange={(event) => match.changeDescription(event.target.value)} maxLength={60000} minLength={20} required disabled={disabled} placeholder="Paste the job description and requirements…" />

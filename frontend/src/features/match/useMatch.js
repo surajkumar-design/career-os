@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { analyzeMatch, getSavedMatch, saveMatch } from './matchService'
+import { analyzeMatch, extractResume, getSavedMatch, saveMatch } from './matchService'
 
 export function useMatch(applicationId) {
   const [resumeText, setResumeText] = useState('')
@@ -48,6 +48,23 @@ export function useMatch(applicationId) {
     }
   }
 
+  const upload = async (file) => {
+    setBusy('uploading')
+    setError('')
+    setNotice('')
+    try {
+      const text = await extractResume(file)
+      setResumeText(text)
+      setReport(null)
+      setDirty(true)
+      setNotice('Resume text extracted. Review it before analyzing.')
+    } catch (uploadError) {
+      setError(uploadError.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
   const save = async () => {
     if (!report) return
     setBusy('saving')
@@ -65,7 +82,7 @@ export function useMatch(applicationId) {
   }
 
   return {
-    resumeText, jobDescription, report, loading, busy, error, notice, dirty, analyze, save,
+    resumeText, jobDescription, report, loading, busy, error, notice, dirty, analyze, save, upload,
     changeResume: (value) => changeText(setResumeText, value),
     changeDescription: (value) => changeText(setJobDescription, value),
   }

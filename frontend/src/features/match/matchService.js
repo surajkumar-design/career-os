@@ -36,6 +36,25 @@ export async function analyzeMatch({ resumeText, jobDescription }) {
   return response.json()
 }
 
+export async function extractResume(file) {
+  const extension = file.name.split('.').pop()?.toLowerCase()
+  if (!['pdf', 'docx'].includes(extension)) throw new Error('Choose a PDF or DOCX file.')
+  if (file.size > 5 * 1024 * 1024) throw new Error('The file must be 5 MB or smaller.')
+
+  const body = new FormData()
+  body.append('file', file)
+  let response
+  try {
+    response = await fetch(apiUrl + '/api/resumes/extract', { method: 'POST', body })
+  } catch {
+    throw new Error('Could not reach the Career OS API. Check that FastAPI is running.')
+  }
+  const data = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Could not extract the resume.')
+  if (typeof data?.text !== 'string') throw new Error('The API returned an invalid extraction result.')
+  return data.text
+}
+
 export async function saveMatch(applicationId, { resumeText, jobDescription, report }) {
   const { error } = await supabase.from('job_applications').update({
     resume_text: resumeText,

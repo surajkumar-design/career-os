@@ -33,7 +33,9 @@ The frontend defaults to `http://localhost:8000` for FastAPI. Set `VITE_API_URL`
 
 ## Resume comparison
 
-Sign in, open an application, and select **Resume match**. Paste the job description and resume text, then select **Analyze match**. The API compares recognized skill mentions and returns excerpts from both texts. Select **Save match** to store the texts and report with the application in Supabase.
+Sign in, open an application, and select **Resume match**. Paste the job description and upload a PDF or DOCX resume, or enter resume text manually. Review the extracted text, then select **Analyze match**. The API compares recognized skill mentions and returns excerpts from both texts. Select **Save match** to store the texts and report with the application in Supabase.
+
+Uploads are limited to 5 MB. PDFs must contain selectable text and cannot be password protected. Scanned PDFs need OCR before upload. Extracted text must be between 20 and 60,000 characters. The original file is sent to FastAPI for extraction and is not saved in Supabase. No database migration is needed for uploads.
 
 The coverage percentage measures recognized skill mentions only. It does not verify experience, assess every requirement, or predict an employer’s ATS decision. The texts are sent to the configured API during analysis and are stored in Supabase when saved.
 

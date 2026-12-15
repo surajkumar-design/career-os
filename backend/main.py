@@ -1,12 +1,14 @@
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 if __package__:
     from .matching import MatchReport, MatchRequest, analyze_match
+    from .resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
 else:
     from matching import MatchReport, MatchRequest, analyze_match
+    from resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
 
 
 app = FastAPI(title="Career OS API")
@@ -34,3 +36,14 @@ def analyze(request: MatchRequest) -> MatchReport:
     if len(resume) < 20 or len(description) < 20:
         raise HTTPException(status_code=422, detail="Both texts need at least 20 nonblank characters.")
     return analyze_match(resume, description)
+
+
+@app.post("/api/resumes/extract")
+def extract_resume_text(file: UploadFile = File(...)):
+    try:
+        data = file.file.read(MAX_FILE_BYTES + 1)
+        return {"text": extract_resume(file.filename or "", data)}
+    except ResumeExtractionError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    finally:
+        file.file.close()
