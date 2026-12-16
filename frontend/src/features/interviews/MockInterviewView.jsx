@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
 import { useMockInterview } from './useMockInterview'
 import './interview.css'
 
-export default function MockInterviewView({ application, onBack }) {
+export default function MockInterviewView({ application }) {
   const interview = useMockInterview(application)
   const [draft, setDraft] = useState('')
 
@@ -14,8 +15,10 @@ export default function MockInterviewView({ application, onBack }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [interview.started, interview.complete])
 
-  const back = () => {
-    if (!interview.started || interview.complete || window.confirm('Leave this interview session? The transcript will be cleared.')) onBack()
+  const confirmNavigation = (event) => {
+    if (interview.started && !interview.complete && !window.confirm('Leave this interview session? The transcript will be cleared.')) {
+      event.preventDefault()
+    }
   }
 
   const sendAnswer = async (event) => {
@@ -26,8 +29,8 @@ export default function MockInterviewView({ application, onBack }) {
   return (
     <main className="dashboard-shell interview-page">
       <header className="dashboard-topbar">
-        <Brand />
-        <button className="text-button" type="button" onClick={back}>← Applications</button>
+        <Brand onClick={confirmNavigation} />
+        <Link className="text-button" to="/applications" onClick={confirmNavigation}>← Applications</Link>
       </header>
       <div className="interview-content">
         <div className="match-intro">

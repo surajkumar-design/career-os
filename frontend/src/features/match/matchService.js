@@ -1,6 +1,8 @@
-import { supabase } from '../../supabaseClient'
-
 const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
+
+async function getSupabase() {
+  return (await import('../../supabaseClient')).supabase
+}
 
 function databaseError(error) {
   if (['42703', 'PGRST204'].includes(error.code)) {
@@ -10,6 +12,7 @@ function databaseError(error) {
 }
 
 export async function getSavedMatch(applicationId) {
+  const supabase = await getSupabase()
   const { data, error } = await supabase.from('job_applications')
     .select('job_description, resume_text, match_report, match_analyzed_at')
     .eq('id', applicationId).single()
@@ -72,6 +75,7 @@ export async function analyzeReadability(resumeText) {
 }
 
 export async function saveMatch(applicationId, { resumeText, jobDescription, report }) {
+  const supabase = await getSupabase()
   const { error } = await supabase.from('job_applications').update({
     resume_text: resumeText,
     job_description: jobDescription,

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
 import { useMatch } from './useMatch'
 import ReadabilityReport from './ReadabilityReport'
@@ -44,7 +45,7 @@ function MatchReport({ report }) {
   )
 }
 
-export default function MatchView({ application, onBack }) {
+export default function MatchView({ application }) {
   const match = useMatch(application.id)
 
   useEffect(() => {
@@ -54,8 +55,10 @@ export default function MatchView({ application, onBack }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [match.dirty])
 
-  const back = () => {
-    if (!match.dirty || window.confirm('Leave this view and discard unsaved changes?')) onBack()
+  const confirmNavigation = (event) => {
+    if (match.dirty && !window.confirm('Leave this view and discard unsaved changes?')) {
+      event.preventDefault()
+    }
   }
   const ready = match.resumeText.trim().length >= 20 && match.jobDescription.trim().length >= 20
   const disabled = Boolean(match.loading || match.busy)
@@ -70,8 +73,8 @@ export default function MatchView({ application, onBack }) {
   return (
     <main className="dashboard-shell match-page">
       <header className="dashboard-topbar">
-        <Brand />
-        <button className="text-button" type="button" onClick={back}>← Applications</button>
+        <Brand onClick={confirmNavigation} />
+        <Link className="text-button" to="/applications" onClick={confirmNavigation}>← Applications</Link>
       </header>
       <div className="match-content">
         <div className="match-intro">

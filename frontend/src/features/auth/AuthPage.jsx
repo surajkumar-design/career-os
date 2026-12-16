@@ -1,12 +1,15 @@
 import { useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import Brand from '../../components/Brand'
-import { supabase } from '../../supabaseClient'
 import './auth.css'
 
 export default function AuthPage({ auth }) {
+  const supabaseConfigured = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
   const [mode, setMode] = useState('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const location = useLocation()
+  const routeNotice = location.state?.authNotice
 
   const chooseMode = (nextMode) => {
     setMode(nextMode)
@@ -50,7 +53,7 @@ export default function AuthPage({ auth }) {
             <button type="button" aria-pressed={mode === 'signin'} className={mode === 'signin' ? 'selected' : ''} onClick={() => chooseMode('signin')}>Sign in</button>
             <button type="button" aria-pressed={mode === 'signup'} className={mode === 'signup' ? 'selected' : ''} onClick={() => chooseMode('signup')}>Create account</button>
           </div>
-          {!supabase ? (
+          {!supabaseConfigured ? (
             <div className="config-message" role="alert">
               <strong>Connect your Supabase project</strong>
               <span>Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> to <code>frontend/.env.local</code>, then restart the dev server.</span>
@@ -64,13 +67,15 @@ export default function AuthPage({ auth }) {
               </div>
               <div className="label-row">
                 <label htmlFor="password">Password</label>
-                {mode === 'signup' && <span className="field-hint">At least 6 characters</span>}
+                {mode === 'signup'
+                  ? <span className="field-hint">At least 6 characters</span>
+                  : <Link className="auth-inline-link" to="/forgot-password" state={{ email }}>Forgot password?</Link>}
               </div>
               <div className="input-wrap">
                 <span className="input-icon lock-icon" aria-hidden="true">▣</span>
                 <input id="password" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={mode === 'signup' ? 6 : undefined} required />
               </div>
-              {auth.notice && <p className="notice" role="status">{auth.notice}</p>}
+              {(auth.notice || routeNotice) && <p className="notice" role="status">{auth.notice || routeNotice}</p>}
               {auth.error && <p className="error-message" role="alert">{auth.error}</p>}
               <button className="submit-button" type="submit" disabled={auth.busy}>
                 {auth.busy ? (mode === 'signup' ? 'Creating account…' : 'Signing in…') : (mode === 'signup' ? 'Create your account' : 'Sign in to Career OS')}

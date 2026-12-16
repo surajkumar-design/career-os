@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
 import ApplicationForm from './ApplicationForm'
 import { applicationStatuses } from './applicationService'
 import { useApplications } from './useApplications'
 import './applications.css'
 
-function ApplicationCard({ application, onEdit, onDelete, onMatch, onPrepare, onInterview }) {
+const ApplicationCard = memo(function ApplicationCard({ application, onEdit, onDelete }) {
   const status = applicationStatuses.find((item) => item.value === application.status)
   return (
     <article className="application-card">
@@ -25,33 +26,38 @@ function ApplicationCard({ application, onEdit, onDelete, onMatch, onPrepare, on
         </div>
       </div>
       <div className="application-actions">
-        <button className="text-button" type="button" onClick={() => onPrepare(application)}>Interview prep</button>
-        <button className="text-button" type="button" onClick={() => onInterview(application)}>Mock interview</button>
-        {onMatch && <button className="text-button" type="button" onClick={() => onMatch(application)}>Resume match</button>}
+        <Link className="text-button" to={'/applications/' + application.id + '/preparation'}>Interview prep</Link>
+        <Link className="text-button" to={'/applications/' + application.id + '/interview'}>Mock interview</Link>
+        <Link className="text-button" to={'/applications/' + application.id + '/match'}>Resume match</Link>
         <button className="text-button" type="button" onClick={() => onEdit(application)}>Edit</button>
         <button className="text-button delete-button" type="button" onClick={() => onDelete(application)}>Delete</button>
       </div>
     </article>
   )
-}
+})
 
-export default function ApplicationsPage({ user, auth, onMatch, onPrepare, onInterview }) {
+export default function ApplicationsPage({ user, auth }) {
   const { applications, loading, error, notice, saving, save, remove, clearMessages } = useApplications(user.id)
   const [filter, setFilter] = useState('all')
   const [form, setForm] = useState(null)
   const [formOpen, setFormOpen] = useState(false)
-  const filtered = filter === 'all' ? applications : applications.filter((item) => item.status === filter)
-  const activeCount = applications.filter((item) => ['applied', 'interviewing'].includes(item.status)).length
-  const offerCount = applications.filter((item) => item.status === 'offer').length
+  const filtered = useMemo(
+    () => filter === 'all' ? applications : applications.filter((item) => item.status === filter),
+    [applications, filter],
+  )
+  const { activeCount, offerCount } = useMemo(() => ({
+    activeCount: applications.filter((item) => ['applied', 'interviewing'].includes(item.status)).length,
+    offerCount: applications.filter((item) => item.status === 'offer').length,
+  }), [applications])
 
-  const openForm = (application = null) => {
+  const openForm = useCallback((application = null) => {
     clearMessages()
     setForm(application)
     setFormOpen(true)
-  }
-  const removeApplication = (application) => {
+  }, [clearMessages])
+  const removeApplication = useCallback((application) => {
     if (window.confirm('Delete the ' + application.role + ' application at ' + application.company + '?')) remove(application.id)
-  }
+  }, [remove])
 
   return (
     <main className="dashboard-shell">
@@ -99,7 +105,7 @@ export default function ApplicationsPage({ user, auth, onMatch, onPrepare, onInt
           </div>
         ) : (
           <div className="application-list">
-            {filtered.map((application) => <ApplicationCard key={application.id} application={application} onEdit={openForm} onDelete={removeApplication} onMatch={onMatch} onPrepare={onPrepare} onInterview={onInterview} />)}
+            {filtered.map((application) => <ApplicationCard key={application.id} application={application} onEdit={openForm} onDelete={removeApplication} />)}
           </div>
         )}
       </section>

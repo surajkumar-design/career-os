@@ -1,6 +1,8 @@
-import { supabase } from '../../supabaseClient'
-
 const fields = 'id, company, role, status, job_url, location, applied_at, notes, created_at'
+
+async function getSupabase() {
+  return (await import('../../supabaseClient')).supabase
+}
 
 export const applicationStatuses = [
   { value: 'saved', label: 'Saved' },
@@ -21,10 +23,12 @@ function unwrap({ data, error }) {
 }
 
 export async function listApplications() {
+  const supabase = await getSupabase()
   return unwrap(await supabase.from('job_applications').select(fields).order('created_at', { ascending: false }))
 }
 
 export async function saveApplication(form, id) {
+  const supabase = await getSupabase()
   const payload = {
     company: form.company.trim(),
     role: form.role.trim(),
@@ -42,5 +46,6 @@ export async function saveApplication(form, id) {
 }
 
 export async function deleteApplication(id) {
+  const supabase = await getSupabase()
   unwrap(await supabase.from('job_applications').delete().eq('id', id))
 }

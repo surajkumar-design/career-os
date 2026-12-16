@@ -1,62 +1,37 @@
-import { useEffect, useState } from 'react'
-import { deleteApplication, listApplications, saveApplication } from './applicationService'
+import { useCallback, useEffect, useMemo } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { clearApplicationMessages, loadApplications, persistApplication, removeApplication } from './applicationsSlice'
 
 export function useApplications(userId) {
-  const [result, setResult] = useState({ userId: null, data: [], error: '' })
-  const [actionError, setActionError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [saving, setSaving] = useState(false)
+  const dispatch = useDispatch()
+  const { items, userId: loadedUserId, loadStatus, error, notice, saving } = useSelector((state) => state.applications)
 
   useEffect(() => {
     if (!userId) return undefined
-    let active = true
-    listApplications().then((data) => {
-      if (active) setResult({ userId, data: data ?? [], error: '' })
-    }).catch((error) => {
-      if (active) setResult({ userId, data: [], error: error.message || 'Could not load applications.' })
-    })
-    return () => { active = false }
-  }, [userId])
+    dispatch(loadApplications(userId))
+  }, [dispatch, userId])
 
-  const save = async (form, id) => {
-    setSaving(true)
-    setActionError('')
-    setNotice('')
+  const save = useCallback(async (form, id) => {
     try {
-      const item = await saveApplication(form, id)
-      setResult((current) => ({
-        userId,
-        error: '',
-        data: id ? current.data.map((entry) => entry.id === id ? item : entry) : [item, ...current.data],
-      }))
-      setNotice(id ? 'Application updated.' : 'Application added.')
+      await dispatch(persistApplication({ form, id })).unwrap()
       return true
-    } catch (error) {
-      setActionError(error.message || 'Could not save this application.')
+    } catch {
       return false
-    } finally {
-      setSaving(false)
     }
-  }
+  }, [dispatch])
 
-  const remove = async (id) => {
-    setActionError('')
-    setNotice('')
-    try {
-      await deleteApplication(id)
-      setResult((current) => ({ ...current, data: current.data.filter((entry) => entry.id !== id) }))
-      setNotice('Application deleted.')
-    } catch (error) {
-      setActionError(error.message || 'Could not delete this application.')
-    }
-  }
+  const remove = useCallback((id) => dispatch(removeApplication(id)), [dispatch])
+  const clearMessages = useCallback(() => dispatch(clearApplicationMessages()), [dispatch])
+  const currentUser = loadedUserId === userId
 
-  const clearMessages = () => { setActionError(''); setNotice('') }
-  const current = result.userId === userId
-  return {
-    applications: current ? result.data : [],
-    loading: Boolean(userId && !current),
-    error: actionError || (current ? result.error : ''),
-    notice, saving, save, remove, clearMessages,
-  }
+  return useMemo(() => ({
+    applications: currentUser ? items : [],
+    loading: Boolean(userId && (!currentUser || ['idle', 'loading'].includes(loadStatus))),
+    error: currentUser ? error : '',
+    notice: currentUser ? notice : '',
+    saving,
+    save,
+    remove,
+    clearMessages,
+  }), [currentUser, items, userId, loadStatus, error, notice, saving, save, remove, clearMessages])
 }

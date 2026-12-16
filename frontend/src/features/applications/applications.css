@@ -6,7 +6,7 @@
 
 .dashboard-user-email { max-width: 250px; overflow: hidden; color: #86918a; font-size: 11px; text-overflow: ellipsis; }
 
-.text-button { border: 0; padding: 7px 0; background: transparent; color: #537261; font: inherit; font-size: 10px; font-weight: 650; cursor: pointer; }
+.text-button { display: inline-flex; align-items: center; border: 0; padding: 7px 0; background: transparent; color: #537261; font: inherit; font-size: 10px; font-weight: 650; text-decoration: none; cursor: pointer; }
 
 .text-button:disabled { opacity: 0.55; cursor: wait; }
 
@@ -139,6 +139,71 @@
 .application-form textarea { min-height: 92px; resize: vertical; line-height: 1.6; }
 
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 20px; margin-top: 19px; border-top: 1px solid #eceee8; }
+
+/* Refined dashboard surfaces and more comfortable reading sizes */
+.dashboard-shell { --ink: #182922; --green: #246044; background: radial-gradient(ellipse at 50% -14%, #e8f0e8 0, transparent 38%), #f5f7f4; }
+.dashboard-topbar { width: min(1240px, calc(100% - 96px)); height: 80px; border-color: #e0e7e0; }
+.dashboard-account { gap: 24px; }
+.dashboard-user-email { color: #63756a; font-size: 13px; }
+.text-button { min-height: 40px; padding: 8px 12px; border-radius: 8px; color: #246044; font-size: 13px; transition: background 150ms ease, color 150ms ease; }
+.text-button:hover { background: #eaf2ec; color: #194c35; }
+.dashboard-content { width: min(1080px, calc(100% - 96px)); margin-top: 54px; }
+.dashboard-title { color: #182922; font-family: inherit; font-size: clamp(36px, 4vw, 48px); font-weight: 700; letter-spacing: -1.8px; }
+.dashboard-subtitle { color: #63756a; font-size: 15px; line-height: 1.6; }
+.primary-button, .secondary-button { min-height: 46px; padding: 0 18px; border-radius: 9px; font-size: 14px; font-weight: 650; transition: background 150ms ease, transform 150ms ease, box-shadow 150ms ease; }
+.primary-button { background: #246044; box-shadow: 0 5px 12px rgba(36, 96, 68, 0.16); }
+.primary-button:hover:not(:disabled) { background: #194c35; box-shadow: 0 8px 18px rgba(36, 96, 68, 0.2); }
+.secondary-button { border-color: #dce5dd; color: #40564a; }
+.summary-grid { gap: 16px; margin-top: 35px; }
+.summary-card { min-height: 134px; padding: 22px 23px; border-color: #e1e8e1; border-radius: 14px; background: rgba(255,255,255,.88); box-shadow: var(--shadow-card); }
+.summary-label { color: #63756a; font-size: 12px; font-weight: 650; }
+.summary-card strong { margin-top: 12px; color: #1f5238; font-family: inherit; font-size: 34px; font-weight: 720; letter-spacing: -1px; }
+.summary-hint { margin-top: 8px; color: #718177; font-size: 11px; }
+.applications-toolbar { margin-top: 46px; padding-bottom: 15px; border-color: #dce5dd; }
+.applications-toolbar h2 { color: #20382b; font-family: inherit; font-size: 22px; font-weight: 700; letter-spacing: -.45px; }
+.applications-toolbar > div > span { color: #718177; font-size: 12px; }
+.filter-control { color: #53675b; font-size: 13px; }
+.filter-control select, .application-form select { min-height: 40px; border-color: #dce5dd; border-radius: 8px; padding-left: 12px; color: #30483a; font-size: 13px; }
+.application-list { gap: 13px; }
+.application-card { padding: 21px 22px; border-color: #e1e8e1; border-radius: 13px; box-shadow: 0 3px 10px rgba(30,54,39,.025); transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease; }
+.application-card:hover { transform: translateY(-2px); border-color: #cfddd1; box-shadow: var(--shadow-card); }
+.application-company-mark { width: 44px; height: 44px; border-radius: 12px; background: #eaf2ec; color: #246044; font-size: 18px; }
+.application-card-main { gap: 16px; }
+.application-title-row h3 { color: #1e3327; font-size: 15px; font-weight: 700; }
+.application-company { margin-top: 6px; color: #5f7468; font-size: 13px; }
+.status-pill { min-height: 25px; padding: 0 10px; font-size: 10px; }
+.application-meta { gap: 15px; margin-top: 11px; color: #74847a; font-size: 11px; }
+.application-meta a { color: #246044; font-weight: 600; }
+.application-notes { margin-top: 12px; color: #586c60; font-size: 12px; line-height: 1.65; }
+.application-actions { gap: 9px; }
+.dashboard-empty { min-height: 300px; border-color: #cddccf; border-radius: 16px; background: rgba(255,255,255,.72); }
+.dashboard-empty h3 { color: #20382b; font-family: inherit; font-size: 22px; font-weight: 700; letter-spacing: -.4px; }
+.dashboard-empty > p { color: #63756a; font-size: 13px; line-height: 1.7; }
+.empty-icon { width: 48px; height: 48px; background: #eaf2ec; color: #246044; }
+.dashboard-notice, .dashboard-error { padding: 13px 15px; border-radius: 9px; font-size: 13px; }
+.dashboard-footer { width: min(1240px, calc(100% - 96px)); color: #74847a; font-size: 11px; }
+.application-modal { border-color: #e2e9e2; border-radius: 16px; box-shadow: 0 30px 90px rgba(26,34,29,.24); }
+.modal-heading h2 { color: #1c3327; font-family: inherit; font-size: 26px; font-weight: 720; letter-spacing: -.6px; }
+.application-form label { color: #40564a; font-size: 12px; }
+.application-form input, .application-form textarea, .application-form select { min-height: 43px; border-color: #dce5dd; border-radius: 8px; padding-left: 12px; background: #fff; color: #263b2f; font-size: 13px; }
+.application-form textarea { padding-top: 11px; }
+
+@media (max-width: 850px) {
+  .dashboard-topbar, .dashboard-footer { width: calc(100% - 48px); }
+  .dashboard-content { width: calc(100% - 48px); }
+}
+
+@media (max-width: 520px) {
+  .dashboard-topbar, .dashboard-footer { width: calc(100% - 32px); }
+  .dashboard-content { width: calc(100% - 32px); }
+  .summary-grid { gap: 9px; }
+  .summary-card { min-height: 112px; padding: 14px 12px; }
+  .summary-label { min-height: 0; font-size: 10px; }
+  .summary-card strong { font-size: 25px; }
+  .summary-hint { font-size: 9px; }
+  .application-title-row h3 { font-size: 14px; }
+  .application-actions { align-self: stretch; justify-content: flex-end; flex-wrap: wrap; }
+}
 
 @keyframes settle { to { opacity: 0.58; transform: translateY(-2px); } }
 

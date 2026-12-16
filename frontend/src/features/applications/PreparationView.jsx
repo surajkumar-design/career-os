@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
 import { usePreparation } from './usePreparation'
 import './preparation.css'
@@ -10,7 +11,7 @@ const prompts = [
   ['Result', 'What changed? Include a concrete result when you can.'],
 ]
 
-export default function PreparationView({ application, onBack }) {
+export default function PreparationView({ application }) {
   const preparation = usePreparation(application.id)
 
   useEffect(() => {
@@ -20,15 +21,17 @@ export default function PreparationView({ application, onBack }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [preparation.dirty])
 
-  const back = () => {
-    if (!preparation.dirty || window.confirm('Leave this view and discard unsaved changes?')) onBack()
+  const confirmNavigation = (event) => {
+    if (preparation.dirty && !window.confirm('Leave this view and discard unsaved changes?')) {
+      event.preventDefault()
+    }
   }
 
   return (
     <main className="dashboard-shell preparation-page">
       <header className="dashboard-topbar">
-        <Brand />
-        <button className="text-button" type="button" onClick={back}>← Applications</button>
+        <Brand onClick={confirmNavigation} />
+        <Link className="text-button" to="/applications" onClick={confirmNavigation}>← Applications</Link>
       </header>
       <div className="preparation-content">
         <div className="match-intro">

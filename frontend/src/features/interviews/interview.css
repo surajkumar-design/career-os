@@ -25,9 +25,28 @@
 .interview-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .interview-form-footer > span { color: #77847b; font-size: 11px; }
 .interview-error { margin-top: 16px; }
+.interview-content { margin-top: 52px; }
+.interview-panel { padding: 30px; border-color: #e1e8e1; border-radius: 16px; box-shadow: var(--shadow-card); }
+.interview-panel h2 { color: #1e382a; font-family: inherit; font-size: 25px; font-weight: 700; letter-spacing: -.55px; }
+.interview-panel > p:not(.form-kicker) { color: #63756a; font-size: 14px; line-height: 1.7; }
+.interview-label { color: #354f40; font-size: 13px; }
+.interview-label span { color: #63756a; font-size: 11px; }
+.interview-panel select, .interview-panel textarea { border-color: #d7e1d8; border-radius: 10px; background: #fbfdfb; color: #253a30; font-size: 14px; }
+.interview-panel .interview-privacy { color: #63756a; font-size: 12px; }
+.interview-session-heading { border-color: #e2e9e2; }
+.interview-transcript { gap: 20px; }
+.interview-message, .interview-feedback, .interview-summary { padding: 17px; border-radius: 11px; }
+.interview-message strong, .interview-feedback strong, .interview-summary strong { color: #315a40; font-size: 12px; }
+.interview-message p, .interview-feedback p, .interview-summary p { color: #42594b; font-size: 14px; line-height: 1.7; }
+.interview-question { border-color: #e0e8e1; background: #f8faf8; }
+.interview-answer { border-color: #dbe7dd; background: #edf4ee; }
+.interview-feedback { border-left-color: #398058; background: #f4f8f4; }
+.interview-summary { border-color: #d6e5d8; background: #eef5ef; }
+.interview-answer-form { border-color: #e2e9e2; }
+.interview-form-footer > span { color: #63756a; font-size: 12px; }
 @media (max-width: 700px) {
   .interview-content { width: calc(100% - 32px); margin-top: 30px; }
-  .interview-panel { padding: 18px; }
+  .interview-panel { padding: 20px; }
   .interview-session-heading { align-items: flex-start; }
   .interview-answer { margin-left: 12px; }
 }

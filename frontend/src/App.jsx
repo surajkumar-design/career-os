@@ -1,35 +1,133 @@
-import { useState } from 'react'
+import { Suspense, lazy, useCallback } from 'react'
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useSelector } from 'react-redux'
 import { useAuth } from './features/auth/useAuth'
-import AuthPage from './features/auth/AuthPage'
-import ApplicationsPage from './features/applications/ApplicationsPage'
-import MatchView from './features/match/MatchView'
-import PreparationView from './features/applications/PreparationView'
-import MockInterviewView from './features/interviews/MockInterviewView'
+import { useApplications } from './features/applications/useApplications'
 import './styles/shared.css'
 
-export default function App() {
+const AuthPage = lazy(() => import('./features/auth/AuthPage'))
+const ForgotPasswordPage = lazy(() => import('./features/auth/RecoveryPages').then((module) => ({ default: module.ForgotPasswordPage })))
+const ResetPasswordPage = lazy(() => import('./features/auth/RecoveryPages').then((module) => ({ default: module.ResetPasswordPage })))
+const ApplicationsPage = lazy(() => import('./features/applications/ApplicationsPage'))
+const MatchView = lazy(() => import('./features/match/MatchView'))
+const PreparationView = lazy(() => import('./features/applications/PreparationView'))
+const MockInterviewView = lazy(() => import('./features/interviews/MockInterviewView'))
+
+function RouteLoading() {
+  return <main className="loading-screen"><span className="loading-mark">C</span><span>Loading Career OS…</span></main>
+}
+
+function ProtectedRoute() {
+  const { user, checking } = useAuth()
+  const location = useLocation()
+  if (checking) return <RouteLoading />
+  if (!user) return <Navigate to="/auth" replace state={{ from: location }} />
+  return <Outlet />
+}
+
+function PublicRoute() {
   const auth = useAuth()
-  const [selected, setSelected] = useState(null)
+  const location = useLocation()
+  const { user, checking } = auth
+  if (checking) return <RouteLoading />
+  if (user) return <Navigate to={location.state?.from?.pathname ?? '/applications'} replace />
+  return <AuthPage auth={auth} />
+}
 
-  if (auth.checking) {
-    return <main className="loading-screen"><span className="loading-mark">C</span><span>Opening your Career OS…</span></main>
+function PasswordResetRoute() {
+  const auth = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const handleInvalidLink = useCallback(() => {
+    navigate('/auth', { replace: true, state: { authNotice: 'This password reset link has expired or is invalid. Sign in or request a new reset link.' } })
+  }, [navigate])
+  const query = new URLSearchParams(location.search)
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ''))
+  const errorCode = query.get('error_code') || hash.get('error_code')
+  const hasRecoveryCallback = query.has('code') || hash.get('type') === 'recovery' || hash.has('access_token')
+  const linkExpired = ['otp_expired', 'access_denied', 'invalid_token'].includes(errorCode)
+
+  if (linkExpired) {
+    return <Navigate to="/auth" replace state={{ authNotice: 'This password reset link has expired or is invalid. Sign in or request a new reset link.' }} />
   }
 
-  if (!auth.user) return <AuthPage auth={auth} />
-  if (selected?.userId === auth.user.id) {
-    if (selected.view === 'interview') {
-      return <MockInterviewView key={selected.application.id} application={selected.application} onBack={() => setSelected(null)} />
-    }
-    if (selected.view === 'preparation') {
-      return <PreparationView key={selected.application.id} application={selected.application} onBack={() => setSelected(null)} />
-    }
-    return <MatchView key={selected.application.id} application={selected.application} onBack={() => setSelected(null)} />
+  if (auth.recoveryStatus !== 'active' && !hasRecoveryCallback) {
+    return <Navigate to="/auth" replace state={{ authNotice: 'This password reset link has expired or is invalid. Sign in or request a new reset link.' }} />
   }
-  return <ApplicationsPage
-    user={auth.user}
-    auth={auth}
-    onMatch={(application) => setSelected({ userId: auth.user.id, application, view: 'match' })}
-    onPrepare={(application) => setSelected({ userId: auth.user.id, application, view: 'preparation' })}
-    onInterview={(application) => setSelected({ userId: auth.user.id, application, view: 'interview' })}
-  />
+
+  return <ResetPasswordPage auth={auth} waiting={auth.recoveryStatus !== 'active'} onInvalidLink={handleInvalidLink} />
+}
+
+function HomeRoute() {
+  const { user, checking } = useAuth()
+  if (checking) return <RouteLoading />
+  return <Navigate to={user ? '/applications' : '/auth'} replace />
+}
+
+function ApplicationRoute() {
+  const { applicationId } = useParams()
+  const user = useSelector((state) => state.auth.user)
+  const { applications, loading, error } = useApplications(user?.id)
+  const application = applications.find((item) => item.id === applicationId)
+
+  if (loading) return <RouteLoading />
+  if (error) {
+    return <main className="loading-screen"><div role="alert">{error}<br /><Link to="/applications">Return to applications</Link></div></main>
+  }
+  if (!application) return <Navigate to="/applications" replace />
+  return <Outlet context={application} />
+}
+
+function ApplicationsRoute() {
+  return <ApplicationsPage auth={useAuth()} user={useSelector((state) => state.auth.user)} />
+}
+
+function ForgotPasswordRoute() {
+  return <ForgotPasswordPage auth={useAuth()} />
+}
+
+function MatchRoute() {
+  const application = useOutletContext()
+  return <MatchView application={application} />
+}
+
+function PreparationRoute() {
+  const application = useOutletContext()
+  return <PreparationView application={application} />
+}
+
+function InterviewRoute() {
+  const application = useOutletContext()
+  return <MockInterviewView application={application} />
+}
+
+export default function App() {
+  const user = useSelector((state) => state.auth.user)
+  const recoveryStatus = useSelector((state) => state.auth.recoveryStatus)
+  const location = useLocation()
+
+  if (recoveryStatus === 'active' && location.pathname !== '/reset-password') {
+    return <Navigate to="/reset-password" replace />
+  }
+
+  return (
+    <Suspense fallback={<RouteLoading />}>
+      <Routes>
+        <Route path="/" element={<HomeRoute />} />
+        <Route path="/auth" element={<PublicRoute />} />
+        <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
+        <Route path="/reset-password" element={<PasswordResetRoute />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/applications" element={<ApplicationsRoute />} />
+          <Route path="/applications/:applicationId" element={<ApplicationRoute />}>
+            <Route index element={<Navigate to="match" replace />} />
+            <Route path="match" element={<MatchRoute />} />
+            <Route path="preparation" element={<PreparationRoute />} />
+            <Route path="interview" element={<InterviewRoute />} />
+          </Route>
+        </Route>
+        <Route path="*" element={<Navigate to={user ? '/applications' : '/auth'} replace />} />
+      </Routes>
+    </Suspense>
+  )
 }

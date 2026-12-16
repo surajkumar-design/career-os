@@ -7,6 +7,7 @@ A personal job-search workspace for tracking applications and comparing resume t
 - `frontend/src/features/auth` contains the Supabase email authentication UI and hook.
 - `frontend/src/features/applications` contains application forms, views, state, and Supabase operations.
 - `frontend/src/features/match` contains the resume comparison UI, state, and API integration.
+- `frontend/src/app` and `frontend/src/features/*/*Slice.js` contain protected routes and Redux state for authentication and applications.
 - `frontend/src/components` and `frontend/src/styles` contain shared UI and styles.
 - `backend` contains the FastAPI health endpoint and skill comparison service.
 - `supabase/migrations` contains the database schema changes.
@@ -15,14 +16,15 @@ A personal job-search workspace for tracking applications and comparing resume t
 
 1. In the Supabase SQL Editor, run `supabase/migrations/20261214000100_create_job_applications.sql` if the applications table has not been created. Then run `supabase/migrations/20261215000100_add_application_matches.sql` to enable saving matches and `supabase/migrations/20261216000100_add_interview_preparation_notes.sql` for interview notes. Existing applications are preserved.
 2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `frontend/.env.local`. Use the project publishable key. Keep secret and service-role keys out of all `VITE_` variables.
-3. In the backend directory, install dependencies and start FastAPI.
+3. For password recovery, allow `http://localhost:5173/reset-password` (and `http://127.0.0.1:5173/reset-password` if you use that host) in Supabase **Authentication → URL Configuration → Redirect URLs**. Set **Authentication → Sign In / Providers → Email → Email OTP expiration** to `3600` seconds. Supabase uses this shared email-link expiry for password recovery and other email links.
+4. In the backend directory, install dependencies and start FastAPI.
 
    ```powershell
    python -m pip install -r requirements.txt
    python -m uvicorn main:app --reload
    ```
 
-4. In the frontend directory, start Vite.
+5. In the frontend directory, start Vite.
 
    ```powershell
    npm install
@@ -50,3 +52,5 @@ The coverage percentage measures recognized skill mentions only. It does not ver
 ## Frontend checks
 
 Run `npm run lint` and `npm run build` from the frontend directory.
+
+Application pages use client-side routes. Sign-in is public. Application routes require an active Supabase session. Feature pages are loaded on demand.

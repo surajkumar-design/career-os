@@ -45,6 +45,31 @@
 .readability-review { background: #f4eee6; color: #89694e; }
 .readability-item > p { margin: 8px 0 0; color: #647168; font-size: 12px; line-height: 1.55; }
 .readability-item > .readability-suggestion { color: #526158; }
+
+.match-content { margin-top: 52px; }
+.match-intro > p:last-child { max-width: 720px; color: #536a5d; font-size: 15px; line-height: 1.7; }
+.match-input-panel, .match-report, .readability-report { padding: 30px; border-color: #e1e8e1; border-radius: 16px; box-shadow: var(--shadow-card); }
+.match-input-panel h2, .report-heading h2, .readability-heading h2 { color: #1e382a; font-family: inherit; font-size: 25px; font-weight: 700; letter-spacing: -.55px; }
+.match-input-panel > p, .report-heading p, .readability-heading p:not(.form-kicker) { color: #63756a; font-size: 14px; line-height: 1.7; }
+.resume-upload { padding: 18px; border-color: #dce7dd; border-radius: 11px; background: #f7faf7; }
+.resume-upload label, .match-fields label { color: #354f40; font-size: 13px; font-weight: 650; }
+.resume-upload span { color: #61766a; font-size: 12px; }
+.match-fields { gap: 20px; }
+.match-fields textarea { min-height: 260px; padding: 14px; border-color: #d7e1d8; border-radius: 10px; background: #fbfdfb; color: #253a30; font-size: 14px; line-height: 1.65; }
+.match-actions { gap: 12px; margin-top: 22px; }
+.coverage-number strong { color: #246044; font-family: inherit; font-size: 36px; font-weight: 700; letter-spacing: -1px; }
+.coverage-number span, .report-empty { color: #63756a; font-size: 12px; }
+.evidence-card, .readability-item { padding: 17px; border-color: #e0e8e1; border-radius: 11px; background: #f8faf8; }
+.evidence-title h3, .readability-item-heading h3 { color: #263e30; font-size: 14px; }
+.evidence-card p, .readability-item > p { color: #52695b; font-size: 13px; line-height: 1.65; }
+.readability-status { padding: 5px 9px; font-size: 10px; }
+.report-disclaimer { color: #63756a; font-size: 12px; }
+
+@media (max-width: 700px) {
+  .match-content { margin-top: 32px; }
+  .match-input-panel, .match-report, .readability-report { padding: 20px; border-radius: 13px; }
+  .match-fields { gap: 14px; }
+}
 @media (max-width: 700px) {
   .match-content { width: calc(100% - 32px); margin-top: 30px; }
   .match-input-panel, .match-report { padding: 18px; }

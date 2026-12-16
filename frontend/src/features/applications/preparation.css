@@ -14,8 +14,18 @@
 .preparation-guide li { display: grid; gap: 4px; }
 .preparation-guide li strong { color: #486751; font-size: 12px; }
 .preparation-guide li span { color: #647168; font-size: 12px; line-height: 1.55; }
+.preparation-content { margin-top: 52px; }
+.preparation-panel { padding: 29px; border-color: #e1e8e1; border-radius: 16px; box-shadow: var(--shadow-card); }
+.preparation-panel h2 { color: #1e382a; font-family: inherit; font-size: 24px; font-weight: 700; letter-spacing: -.5px; }
+.preparation-panel > p:not(.form-kicker), .preparation-panel > p[role='status'] { color: #63756a; font-size: 14px; line-height: 1.7; }
+.preparation-label { color: #354f40; font-size: 13px; }
+.preparation-panel textarea { min-height: 350px; padding: 15px; border-color: #d7e1d8; border-radius: 10px; background: #fbfdfb; color: #253a30; font-size: 14px; line-height: 1.7; }
+.preparation-footer > span { color: #63756a; font-size: 12px; }
+.preparation-guide { background: #f8faf8; }
+.preparation-guide li strong { color: #246044; font-size: 13px; }
+.preparation-guide li span { color: #52695b; font-size: 13px; line-height: 1.65; }
 @media (max-width: 750px) {
   .preparation-content { width: calc(100% - 32px); margin-top: 30px; }
   .preparation-grid { grid-template-columns: 1fr; }
-  .preparation-panel { padding: 18px; }
+  .preparation-panel { padding: 20px; }
 }

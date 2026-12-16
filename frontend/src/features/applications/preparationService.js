@@ -1,4 +1,6 @@
-import { supabase } from '../../supabaseClient'
+async function getSupabase() {
+  return (await import('../../supabaseClient')).supabase
+}
 
 function readableError(error) {
   if (['42703', 'PGRST204'].includes(error.code)) {
@@ -8,6 +10,7 @@ function readableError(error) {
 }
 
 export async function getPreparationNotes(applicationId) {
+  const supabase = await getSupabase()
   const { data, error } = await supabase.from('job_applications')
     .select('preparation_notes')
     .eq('id', applicationId)
@@ -17,6 +20,7 @@ export async function getPreparationNotes(applicationId) {
 }
 
 export async function savePreparationNotes(applicationId, notes) {
+  const supabase = await getSupabase()
   const { error } = await supabase.from('job_applications')
     .update({ preparation_notes: notes })
     .eq('id', applicationId)
