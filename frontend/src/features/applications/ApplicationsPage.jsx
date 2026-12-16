@@ -5,7 +5,7 @@ import { applicationStatuses } from './applicationService'
 import { useApplications } from './useApplications'
 import './applications.css'
 
-function ApplicationCard({ application, onEdit, onDelete, onMatch }) {
+function ApplicationCard({ application, onEdit, onDelete, onMatch, onPrepare, onInterview }) {
   const status = applicationStatuses.find((item) => item.value === application.status)
   return (
     <article className="application-card">
@@ -25,6 +25,8 @@ function ApplicationCard({ application, onEdit, onDelete, onMatch }) {
         </div>
       </div>
       <div className="application-actions">
+        <button className="text-button" type="button" onClick={() => onPrepare(application)}>Interview prep</button>
+        <button className="text-button" type="button" onClick={() => onInterview(application)}>Mock interview</button>
         {onMatch && <button className="text-button" type="button" onClick={() => onMatch(application)}>Resume match</button>}
         <button className="text-button" type="button" onClick={() => onEdit(application)}>Edit</button>
         <button className="text-button delete-button" type="button" onClick={() => onDelete(application)}>Delete</button>
@@ -33,7 +35,7 @@ function ApplicationCard({ application, onEdit, onDelete, onMatch }) {
   )
 }
 
-export default function ApplicationsPage({ user, auth, onMatch }) {
+export default function ApplicationsPage({ user, auth, onMatch, onPrepare, onInterview }) {
   const { applications, loading, error, notice, saving, save, remove, clearMessages } = useApplications(user.id)
   const [filter, setFilter] = useState('all')
   const [form, setForm] = useState(null)
@@ -97,7 +99,7 @@ export default function ApplicationsPage({ user, auth, onMatch }) {
           </div>
         ) : (
           <div className="application-list">
-            {filtered.map((application) => <ApplicationCard key={application.id} application={application} onEdit={openForm} onDelete={removeApplication} onMatch={onMatch} />)}
+            {filtered.map((application) => <ApplicationCard key={application.id} application={application} onEdit={openForm} onDelete={removeApplication} onMatch={onMatch} onPrepare={onPrepare} onInterview={onInterview} />)}
           </div>
         )}
       </section>

@@ -1,15 +1,23 @@
 import os
+from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 if __package__:
     from .matching import MatchReport, MatchRequest, analyze_match
+    from .interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn
+    from .resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from .resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
 else:
     from matching import MatchReport, MatchRequest, analyze_match
+    from interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn
+    from resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
 
+
+load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 app = FastAPI(title="Career OS API")
 origins = os.getenv(
@@ -47,3 +55,13 @@ def extract_resume_text(file: UploadFile = File(...)):
         raise HTTPException(status_code=422, detail=str(error)) from error
     finally:
         file.file.close()
+
+
+@app.post("/api/resumes/readability", response_model=ReadabilityReport)
+def resume_readability(request: ReadabilityRequest) -> ReadabilityReport:
+    return analyze_readability(request.resume_text)
+
+
+@app.post("/api/interviews/turn", response_model=InterviewTurnResponse)
+async def interview_turn(request: InterviewTurnRequest) -> InterviewTurnResponse:
+    return await generate_interview_turn(request)

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { analyzeMatch, extractResume, getSavedMatch, saveMatch } from './matchService'
+import { analyzeMatch, analyzeReadability, extractResume, getSavedMatch, saveMatch } from './matchService'
 
 export function useMatch(applicationId) {
   const [resumeText, setResumeText] = useState('')
   const [jobDescription, setJobDescription] = useState('')
   const [report, setReport] = useState(null)
+  const [readabilityReport, setReadabilityReport] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -29,6 +30,7 @@ export function useMatch(applicationId) {
   const changeText = (setter, value) => {
     setter(value)
     setReport(null)
+    if (setter === setResumeText) setReadabilityReport(null)
     setDirty(true)
     setNotice('')
     setError('')
@@ -56,10 +58,24 @@ export function useMatch(applicationId) {
       const text = await extractResume(file)
       setResumeText(text)
       setReport(null)
+      setReadabilityReport(null)
       setDirty(true)
       setNotice('Resume text extracted. Review it before analyzing.')
     } catch (uploadError) {
       setError(uploadError.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const checkReadability = async () => {
+    setBusy('readability')
+    setError('')
+    setNotice('')
+    try {
+      setReadabilityReport(await analyzeReadability(resumeText))
+    } catch (readabilityError) {
+      setError(readabilityError.message)
     } finally {
       setBusy('')
     }
@@ -82,7 +98,8 @@ export function useMatch(applicationId) {
   }
 
   return {
-    resumeText, jobDescription, report, loading, busy, error, notice, dirty, analyze, save, upload,
+    resumeText, jobDescription, report, readabilityReport, loading, busy, error, notice, dirty,
+    analyze, checkReadability, save, upload,
     changeResume: (value) => changeText(setResumeText, value),
     changeDescription: (value) => changeText(setJobDescription, value),
   }

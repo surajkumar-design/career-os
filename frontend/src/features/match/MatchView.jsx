@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import Brand from '../../components/Brand'
 import { useMatch } from './useMatch'
+import ReadabilityReport from './ReadabilityReport'
 import './match.css'
 
 function MatchReport({ report }) {
@@ -98,6 +99,7 @@ export default function MatchView({ application, onBack }) {
             </div>
             <div className="match-actions">
               <button className="primary-button" type="submit" disabled={disabled || !ready}>{match.busy === 'analyzing' ? 'Analyzing…' : 'Analyze match'}</button>
+              <button className="secondary-button" type="button" onClick={match.checkReadability} disabled={disabled || match.resumeText.trim().length < 20}>{match.busy === 'readability' ? 'Checking…' : 'Check resume readability'}</button>
               {match.report && <button className="secondary-button" type="button" onClick={match.save} disabled={disabled || !match.dirty}>{match.busy === 'saving' ? 'Saving…' : 'Save match'}</button>}
             </div>
           </form>
@@ -105,6 +107,7 @@ export default function MatchView({ application, onBack }) {
           {match.error && <p className="error-message" role="alert">{match.error}</p>}
           {match.notice && <p className="notice" role="status">{match.notice}</p>}
         </section>
+        {match.readabilityReport && <ReadabilityReport report={match.readabilityReport} />}
         {match.report && <MatchReport report={match.report} />}
       </div>
     </main>

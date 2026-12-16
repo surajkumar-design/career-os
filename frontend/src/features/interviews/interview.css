@@ -1,0 +1,33 @@
+.interview-content { width: min(900px, calc(100% - 80px)); margin: 48px auto 70px; }
+.interview-panel { padding: 26px; border: 1px solid #e4e8df; border-radius: 10px; background: #fff; }
+.interview-panel h2 { margin: 0; color: #304038; font-family: Georgia, 'Times New Roman', serif; font-size: 25px; font-weight: 400; }
+.interview-panel > p:not(.form-kicker) { color: #77847b; font-size: 13px; line-height: 1.65; }
+.interview-label { display: block; margin: 18px 0 8px; color: #526158; font-size: 12px; font-weight: 650; }
+.interview-label span { margin-left: 6px; color: #88938b; font-size: 10px; font-weight: 400; }
+.interview-panel select, .interview-panel textarea { width: 100%; padding: 12px; border: 1px solid #dfe5dc; border-radius: 6px; background: #fdfdfb; color: #34423a; font: inherit; font-size: 13px; }
+.interview-panel textarea { min-height: 150px; line-height: 1.6; resize: vertical; }
+.interview-panel select:focus, .interview-panel textarea:focus { outline: 2px solid #a3b8a7; outline-offset: 1px; }
+.interview-panel .interview-privacy { margin: 15px 0; font-size: 11px; }
+.interview-session-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #edf0ea; }
+.interview-session-heading .form-kicker { margin-bottom: 6px; }
+.interview-transcript { display: grid; gap: 18px; max-height: 52vh; overflow: auto; padding: 20px 0; }
+.interview-turn { display: grid; gap: 10px; }
+.interview-message, .interview-feedback, .interview-summary { padding: 14px; border-radius: 7px; }
+.interview-message strong, .interview-feedback strong, .interview-summary strong { color: #465a4b; font-size: 11px; }
+.interview-message p, .interview-feedback p, .interview-summary p { margin: 7px 0 0; color: #59665e; font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.interview-question { border: 1px solid #e7eae3; background: #fbfcf9; }
+.interview-answer { margin-left: 32px; border: 1px solid #e3e9e3; background: #f3f7f2; }
+.interview-feedback { border-left: 3px solid #73917a; background: #f7f9f5; }
+.interview-summary { border: 1px solid #dbe6d9; background: #f3f7f2; }
+.interview-answer-form { padding-top: 4px; border-top: 1px solid #edf0ea; }
+.interview-answer-form .interview-label { margin-top: 14px; }
+.interview-answer-form textarea { min-height: 150px; }
+.interview-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.interview-form-footer > span { color: #77847b; font-size: 11px; }
+.interview-error { margin-top: 16px; }
+@media (max-width: 700px) {
+  .interview-content { width: calc(100% - 32px); margin-top: 30px; }
+  .interview-panel { padding: 18px; }
+  .interview-session-heading { align-items: flex-start; }
+  .interview-answer { margin-left: 12px; }
+}

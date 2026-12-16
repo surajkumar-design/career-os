@@ -55,6 +55,22 @@ export async function extractResume(file) {
   return data.text
 }
 
+export async function analyzeReadability(resumeText) {
+  let response
+  try {
+    response = await fetch(apiUrl + '/api/resumes/readability', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resume_text: resumeText }),
+    })
+  } catch {
+    throw new Error('Could not reach the Career OS API. Check that FastAPI is running.')
+  }
+  const data = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'The readability check failed. Please try again.')
+  return data
+}
+
 export async function saveMatch(applicationId, { resumeText, jobDescription, report }) {
   const { error } = await supabase.from('job_applications').update({
     resume_text: resumeText,
