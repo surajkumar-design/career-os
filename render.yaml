@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: career-os-api-surajkumar-design
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: CAREER_OS_ALLOWED_ORIGINS
+        value: https://career-os-surajkumar-design.vercel.app
+      - key: OPENAI_API_KEY
+        sync: false

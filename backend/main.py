@@ -2,15 +2,17 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 if __package__:
+    from .interview_auth import reserve_turn, verified_user
     from .matching import MatchReport, MatchRequest, analyze_match
     from .interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn
     from .resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from .resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
 else:
+    from interview_auth import reserve_turn, verified_user
     from matching import MatchReport, MatchRequest, analyze_match
     from interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn
     from resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
@@ -28,7 +30,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -63,5 +65,13 @@ def resume_readability(request: ReadabilityRequest) -> ReadabilityReport:
 
 
 @app.post("/api/interviews/turn", response_model=InterviewTurnResponse)
-async def interview_turn(request: InterviewTurnRequest) -> InterviewTurnResponse:
+async def interview_turn(request: InterviewTurnRequest, subject=Depends(verified_user)) -> InterviewTurnResponse:
+    if len(request.history) != 2 * request.question_number or any(
+        msg.role != ("assistant" if i % 2 == 0 else "user")
+        for i, msg in enumerate(request.history)
+    ):
+        raise HTTPException(422, "Invalid interview history.")
+    if len(request.job_description) + sum(len(m.content) for m in request.history) > 24000:
+        raise HTTPException(422, "Shorten your answers or job description.")
+    reserve_turn(subject)
     return await generate_interview_turn(request)

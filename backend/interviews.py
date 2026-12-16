@@ -11,12 +11,12 @@ from pydantic import BaseModel, Field
 INTERVIEW_QUESTIONS = 5
 
 
-class InterviewMessage(BaseModel):
+class InterviewMessage(BaseModel, extra='forbid'):
     role: Literal["assistant", "user"]
     content: str = Field(min_length=1, max_length=4000)
 
 
-class InterviewTurnRequest(BaseModel):
+class InterviewTurnRequest(BaseModel, extra='forbid'):
     company: str = Field(min_length=1, max_length=120)
     role: str = Field(min_length=1, max_length=120)
     focus: Literal["behavioral", "role_specific"] = "behavioral"
