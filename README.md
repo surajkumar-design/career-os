@@ -35,6 +35,10 @@ The frontend defaults to `http://localhost:8000` for FastAPI. Set `VITE_API_URL`
 
 For AI mock interviews, place `OPENAI_API_KEY` in `backend/.env`. The backend loads this file when it starts. You can optionally set `OPENAI_MODEL` there. It defaults to `gpt-6-luna`. Restart FastAPI after changing these settings. Keep this key out of frontend environment files and Git.
 
+## Production API security
+
+The FastAPI analysis, resume extraction, readability, and interview endpoints require a signed-in Supabase user. The backend verifies each bearer token with Supabase Auth. In Render, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the same project URL and publishable key used by the frontend, set `CAREER_OS_ALLOWED_ORIGINS` to the exact Vercel origin (for example, `https://career-os.example.com`), and keep `OPENAI_API_KEY` only in the backend service. The interview endpoint is limited to 12 requests per user per 10 minutes. This initial limiter is held in the running backend process, so configure a shared Redis-backed limiter before adding backend instances or relying on limits across restarts.
+
 ## Resume comparison
 
 Sign in, open an application, and select **Resume match**. Paste the job description and upload a PDF or DOCX resume, or enter resume text manually. Review the extracted text, then select **Analyze match**. The API compares recognized skill mentions and returns excerpts from both texts. Select **Save match** to store the texts and report with the application in Supabase.

@@ -1,11 +1,14 @@
+import { getApiJsonHeaders } from '../../lib/apiClient'
+
 const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
 
 export async function requestInterviewTurn(payload) {
+  const headers = await getApiJsonHeaders()
   let response
   try {
     response = await fetch(apiUrl + '/api/interviews/turn', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     })
   } catch {

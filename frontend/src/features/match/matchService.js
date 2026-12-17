@@ -1,3 +1,5 @@
+import { getApiAuthHeaders, getApiJsonHeaders } from '../../lib/apiClient'
+
 const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
 
 async function getSupabase() {
@@ -21,11 +23,12 @@ export async function getSavedMatch(applicationId) {
 }
 
 export async function analyzeMatch({ resumeText, jobDescription }) {
+  const headers = await getApiJsonHeaders()
   let response
   try {
     response = await fetch(apiUrl + '/api/matches/analyze', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ resume_text: resumeText, job_description: jobDescription }),
     })
   } catch {
@@ -46,9 +49,10 @@ export async function extractResume(file) {
 
   const body = new FormData()
   body.append('file', file)
+  const headers = await getApiAuthHeaders()
   let response
   try {
-    response = await fetch(apiUrl + '/api/resumes/extract', { method: 'POST', body })
+    response = await fetch(apiUrl + '/api/resumes/extract', { method: 'POST', headers, body })
   } catch {
     throw new Error('Could not reach the Career OS API. Check that FastAPI is running.')
   }
@@ -59,11 +63,12 @@ export async function extractResume(file) {
 }
 
 export async function analyzeReadability(resumeText) {
+  const headers = await getApiJsonHeaders()
   let response
   try {
     response = await fetch(apiUrl + '/api/resumes/readability', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ resume_text: resumeText }),
     })
   } catch {
