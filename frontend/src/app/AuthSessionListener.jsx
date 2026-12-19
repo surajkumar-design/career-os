@@ -12,7 +12,6 @@ export default function AuthSessionListener() {
       if (!active) return
       if (supabase) {
         const authSubscription = supabase.auth.onAuthStateChange((event, session) => {
-          if (event === 'SIGNED_OUT') window.sessionStorage.removeItem('career-os-admin-access')
           dispatch(sessionChanged(session?.user ?? null))
           if (event === 'PASSWORD_RECOVERY') dispatch(passwordRecoveryStarted())
           if (event === 'SIGNED_OUT') dispatch(passwordRecoveryCleared())

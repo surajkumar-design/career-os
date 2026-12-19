@@ -30,7 +30,25 @@ export const authenticate = createAsyncThunk('auth/authenticate', async ({ mode,
     }
   }
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-  if (error) throw error
+  if (error) {
+    if (error.code === 'invalid_credentials') {
+      throw new Error("Invalid login credentials. If you haven't registered yet, choose Create account.")
+    }
+    throw error
+  }
+  const { data: adminMembership, error: roleError } = await supabase
+    .from('admin_users')
+    .select('user_id')
+    .eq('user_id', data.user.id)
+    .maybeSingle()
+  if (roleError) {
+    await supabase.auth.signOut({ scope: 'local' })
+    throw new Error('Could not verify this account for user access. Please try again.')
+  }
+  if (adminMembership) {
+    await supabase.auth.signOut({ scope: 'local' })
+    throw new Error('No user found')
+  }
   return { user: data.user, notice: 'You’re signed in. Welcome back.' }
 })
 

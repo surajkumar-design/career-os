@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux'
 import { useAuth } from './features/auth/useAuth'
 import { useApplications } from './features/applications/useApplications'
 import { adminService } from './features/admin/adminService'
+import { adminSupabase } from './features/admin/adminSupabaseClient'
 import './styles/shared.css'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage'))
@@ -21,8 +22,10 @@ function RouteLoading() {
 }
 
 function ProtectedRoute() {
-  const { user, checking } = useAuth()
+  const auth = useAuth()
+  const { user, checking, busy } = auth
   const location = useLocation()
+  const navigate = useNavigate()
   const userId = user?.id
   const [role, setRole] = useState({ userId: null, status: 'checking' })
 
@@ -43,25 +46,52 @@ function ProtectedRoute() {
 
   if (checking) return <RouteLoading />
   if (!user) return <Navigate to="/auth" replace state={{ from: location }} />
+  if (busy) return <RouteLoading />
   if (roleStatus === 'checking') return <RouteLoading />
-  if (roleStatus === 'admin') return <Navigate to="/admin" replace />
+  if (roleStatus === 'admin') {
+    return <main className="loading-screen"><div><h1>No user found</h1><p>This account is reserved for the admin portal.</p><button className="primary-button" type="button" onClick={() => auth.signOut().then(() => navigate('/auth', { replace: true, state: { authNotice: 'No user found for the user portal. Use administrator sign-in for this account.' } }))}>Return to user sign in</button></div></main>
+  }
   if (roleStatus === 'error') return <main className="loading-screen"><div role="alert">Could not verify account access with the API. Check the backend connection and admin configuration, then refresh.</div></main>
   return <Outlet />
 }
 
 function AdminProtectedRoute() {
-  const { user, checking } = useAuth()
-  if (checking) return <RouteLoading />
+  const [adminUser, setAdminUser] = useState(null)
+  const [status, setStatus] = useState('checking')
+
+  useEffect(() => {
+    if (!adminSupabase) {
+      setStatus('error')
+      return undefined
+    }
+    let active = true
+    const { data: authListener } = adminSupabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setAdminUser(session?.user ?? null)
+    })
+    adminSupabase.auth.getSession().then(({ data, error }) => {
+      if (active) {
+        setAdminUser(data.session?.user ?? null)
+        setStatus(error ? 'error' : 'ready')
+      }
+    })
+    return () => {
+      active = false
+      authListener.subscription.unsubscribe()
+    }
+  }, [])
+
+  if (status === 'checking') return <RouteLoading />
+  if (status === 'error') return <main className="loading-screen"><div role="alert">Could not check the administrator session. Please refresh and sign in again.</div></main>
   const authorizedUserId = window.sessionStorage.getItem('career-os-admin-access')
-  if (!user || authorizedUserId !== user.id) return <Navigate to="/admin/login" replace />
-  return <AdminPage />
+  if (!adminUser || authorizedUserId !== adminUser.id) return <Navigate to="/admin/login" replace />
+  return <AdminPage adminUser={adminUser} />
 }
 
 function PublicRoute() {
   const auth = useAuth()
   const location = useLocation()
-  const { user, checking } = auth
-  if (checking) return <RouteLoading />
+  const { user, checking, busy } = auth
+  if (checking || (user && busy)) return <RouteLoading />
   if (user) return <Navigate to={location.state?.from?.pathname ?? '/applications'} replace />
   return <AuthPage auth={auth} />
 }

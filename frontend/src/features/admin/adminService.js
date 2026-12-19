@@ -1,9 +1,14 @@
-import { getApiAuthHeaders, getApiJsonHeaders } from '../../lib/apiClient'
+import { adminSupabase } from './adminSupabaseClient'
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
 
 async function request(path, { method = 'GET', body } = {}) {
-  const headers = body === undefined ? await getApiAuthHeaders() : await getApiJsonHeaders()
+  if (!adminSupabase) throw new Error('Supabase is not configured.')
+  const { data, error: sessionError } = await adminSupabase.auth.getSession()
+  if (sessionError) throw new Error('Could not verify administrator sign-in.')
+  if (!data.session?.access_token) throw new Error('Sign in through the administrator portal.')
+  const headers = { Authorization: `Bearer ${data.session.access_token}` }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
   const response = await fetch(`${API_URL}/api/admin${path}`, {
     method,
     headers,

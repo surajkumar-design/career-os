@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import Brand from '../../components/Brand'
-import { useAuth } from '../auth/useAuth'
 import { adminError, adminNotice, loadAdminSection, selectAdminSection, verifyAdmin } from './adminSlice'
 import { adminService } from './adminService'
+import { adminSupabase } from './adminSupabaseClient'
 import './admin.css'
 
 const modules = [
@@ -15,14 +15,15 @@ const modules = [
 const labels = { users: 'User management', support: 'Support requests', features: 'Feature flags', settings: 'Service settings', usage: 'AI usage', audit: 'Audit history' }
 const dateLabel = (value) => value ? new Date(value).toLocaleString() : '—'
 
-export default function AdminPage() {
+export default function AdminPage({ adminUser }) {
   const dispatch = useDispatch()
-  const auth = useAuth()
+  const navigate = useNavigate()
   const { isAdmin, verifying, section, data, loading, error, notice } = useSelector((state) => state.admin)
   const [search, setSearch] = useState('')
   const [limit, setLimit] = useState(12)
   const [maintenance, setMaintenance] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
 
   useEffect(() => { dispatch(verifyAdmin()) }, [dispatch])
   useEffect(() => { if (isAdmin) dispatch(loadAdminSection({ section })) }, [dispatch, isAdmin, section])
@@ -41,10 +42,13 @@ export default function AdminPage() {
     catch (problem) { dispatch(adminError(problem.message || 'The change could not be saved.')) }
     finally { setSaving(false) }
   }, [dispatch, refresh])
-  const signOutAdmin = useCallback(() => {
+  const signOutAdmin = useCallback(async () => {
+    setSigningOut(true)
     window.sessionStorage.removeItem('career-os-admin-access')
-    auth.signOut()
-  }, [auth])
+    try { await adminSupabase?.auth.signOut({ scope: 'local' }) }
+    catch { /* The local admin marker is removed even if sign-out returns an API error. */ }
+    finally { navigate('/admin/login', { replace: true }) }
+  }, [navigate])
 
   const content = useMemo(() => {
     if (section === 'overview') {
@@ -70,7 +74,7 @@ export default function AdminPage() {
 
   return <main className="admin-shell">
     <aside className="admin-sidebar"><Brand/><div className="admin-side-label">WORKSPACE</div><nav aria-label="Admin modules">{modules.map(([key, label, icon]) => <button key={key} className={section === key ? 'is-active' : ''} onClick={() => dispatch(selectAdminSection(key))}><span>{icon}</span>{label}</button>)}</nav><div className="admin-back-link">Administrator portal</div></aside>
-    <section className="admin-main"><header className="admin-topbar"><div><span>Career OS</span><b>/</b><span>Administration</span></div><div className="admin-account"><span>{auth.user?.email}</span><button className="admin-button admin-button-quiet" onClick={signOutAdmin} disabled={auth.busy}>{auth.busy ? 'Signing out…' : 'Sign out'}</button></div></header>
+    <section className="admin-main"><header className="admin-topbar"><div><span>Career OS</span><b>/</b><span>Administration</span></div><div className="admin-account"><span>{adminUser?.email}</span><button className="admin-button admin-button-quiet" onClick={signOutAdmin} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button></div></header>
       <div className="admin-content"><div className="admin-heading"><div><p className="form-kicker">CONTROL CENTER</p><h1>{section === 'overview' ? 'Admin overview' : labels[section]}</h1><p>Manage Career OS operations and access.</p></div><button className="admin-button admin-button-quiet" onClick={refresh} disabled={loading}>↻ Refresh</button></div>
         {error && <p className="admin-message is-error" role="alert">{error}</p>}{notice && <p className="admin-message" role="status">{notice}</p>}{loading ? <div className="admin-empty">Loading {section}…</div> : content}
       </div>

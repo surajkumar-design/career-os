@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Brand from '../../components/Brand'
-import { supabase } from '../../supabaseClient'
 import { adminService } from './adminService'
+import { adminSupabase } from './adminSupabaseClient'
 import './admin.css'
 
 export default function AdminLoginPage() {
@@ -15,18 +15,18 @@ export default function AdminLoginPage() {
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
-    if (!supabase) {
+    if (!adminSupabase) {
       setError('Supabase is not configured. Check the frontend environment settings.')
       return
     }
     setBusy(true)
     try {
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      const { data, error: signInError } = await adminSupabase.auth.signInWithPassword({ email: email.trim(), password })
       if (signInError) throw signInError
       try {
         await adminService.check()
       } catch (accessError) {
-        await supabase.auth.signOut({ scope: 'local' })
+        await adminSupabase.auth.signOut({ scope: 'local' })
         throw new Error(accessError.message === 'Admin access is required.'
           ? 'This account is not enabled for administrator access.'
           : accessError.message || 'Could not verify administrator access.')
