@@ -41,7 +41,7 @@ The FastAPI analysis, resume extraction, readability, and interview endpoints re
 
 ## Admin console
 
-Run `supabase/migrations/20261217000100_add_admin_console.sql` in the Supabase SQL Editor. In Render, add `SUPABASE_SECRET_KEY` using a Supabase secret key (or legacy service-role key). Keep it only in the backend environment; never prefix it with `VITE_` or add it to frontend environment files. Redeploy or restart the API after saving it.
+Run `supabase/migrations/20261217000100_add_admin_console.sql` and `supabase/migrations/20261219000100_allow_own_admin_role_check.sql` in the Supabase SQL Editor. In Render, add `SUPABASE_SECRET_KEY` using a Supabase secret key (or legacy service-role key). Keep it only in the backend environment; never prefix it with `VITE_` or add it to frontend environment files. Redeploy or restart the API after saving it.
 
 To grant admin access, replace the email and run this once in the Supabase SQL Editor:
 
@@ -51,7 +51,7 @@ select id from auth.users where email = 'admin@example.com'
 on conflict (user_id) do nothing;
 ```
 
-The account must already exist in Supabase Auth. Admin access is checked by FastAPI against the server-only `admin_users` table. Admins use the separate `/admin/login` screen; `/admin` includes an operations overview, user ban controls, support queue, feature flags, service settings, AI usage records, and audit history. Feature flags and maintenance mode gate the corresponding FastAPI features. The support module is ready to manage requests once a support intake channel is added. AI usage rows are recorded for mock-interview API calls; token counts remain zero until the OpenAI response usage is wired through.
+The account must already exist in Supabase Auth. Admin access is checked by FastAPI against the server-only `admin_users` table. Admins use the separate `/admin/login` screen; admin accounts are redirected away from user application routes, and the user dashboard does not show an Admin shortcut. `/admin` includes an operations overview, user ban controls, support queue, feature flags, service settings, AI usage records, and audit history. Feature flags and maintenance mode gate the corresponding FastAPI features. The support module is ready to manage requests once a support intake channel is added. AI usage rows are recorded for mock-interview API calls; token counts remain zero until the OpenAI response usage is wired through.
 
 ## Resume comparison
 

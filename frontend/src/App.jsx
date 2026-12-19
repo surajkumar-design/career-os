@@ -1,8 +1,9 @@
-import { Suspense, lazy, useCallback } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import { useAuth } from './features/auth/useAuth'
 import { useApplications } from './features/applications/useApplications'
+import { adminService } from './features/admin/adminService'
 import './styles/shared.css'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage'))
@@ -22,8 +23,29 @@ function RouteLoading() {
 function ProtectedRoute() {
   const { user, checking } = useAuth()
   const location = useLocation()
+  const userId = user?.id
+  const [role, setRole] = useState({ userId: null, status: 'checking' })
+
+  useEffect(() => {
+    let active = true
+    if (!userId) {
+      setRole({ userId: null, status: 'checking' })
+      return () => { active = false }
+    }
+    setRole({ userId, status: 'checking' })
+    adminService.isAdminUser(userId)
+      .then((isAdmin) => { if (active) setRole({ userId, status: isAdmin ? 'admin' : 'user' }) })
+      .catch(() => { if (active) setRole({ userId, status: 'error' }) })
+    return () => { active = false }
+  }, [userId])
+
+  const roleStatus = role.userId === userId ? role.status : 'checking'
+
   if (checking) return <RouteLoading />
   if (!user) return <Navigate to="/auth" replace state={{ from: location }} />
+  if (roleStatus === 'checking') return <RouteLoading />
+  if (roleStatus === 'admin') return <Navigate to="/admin" replace />
+  if (roleStatus === 'error') return <main className="loading-screen"><div role="alert">Could not verify account access with the API. Check the backend connection and admin configuration, then refresh.</div></main>
   return <Outlet />
 }
 

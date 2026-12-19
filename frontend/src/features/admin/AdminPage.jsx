@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import Brand from '../../components/Brand'
 import { useAuth } from '../auth/useAuth'
@@ -69,7 +69,7 @@ export default function AdminPage() {
   if (!isAdmin) return <Navigate to="/admin/login" replace />
 
   return <main className="admin-shell">
-    <aside className="admin-sidebar"><Brand/><div className="admin-side-label">WORKSPACE</div><nav aria-label="Admin modules">{modules.map(([key, label, icon]) => <button key={key} className={section === key ? 'is-active' : ''} onClick={() => dispatch(selectAdminSection(key))}><span>{icon}</span>{label}</button>)}</nav><Link className="admin-back-link" to="/applications">← Back to Career OS</Link></aside>
+    <aside className="admin-sidebar"><Brand/><div className="admin-side-label">WORKSPACE</div><nav aria-label="Admin modules">{modules.map(([key, label, icon]) => <button key={key} className={section === key ? 'is-active' : ''} onClick={() => dispatch(selectAdminSection(key))}><span>{icon}</span>{label}</button>)}</nav><div className="admin-back-link">Administrator portal</div></aside>
     <section className="admin-main"><header className="admin-topbar"><div><span>Career OS</span><b>/</b><span>Administration</span></div><div className="admin-account"><span>{auth.user?.email}</span><button className="admin-button admin-button-quiet" onClick={signOutAdmin} disabled={auth.busy}>{auth.busy ? 'Signing out…' : 'Sign out'}</button></div></header>
       <div className="admin-content"><div className="admin-heading"><div><p className="form-kicker">CONTROL CENTER</p><h1>{section === 'overview' ? 'Admin overview' : labels[section]}</h1><p>Manage Career OS operations and access.</p></div><button className="admin-button admin-button-quiet" onClick={refresh} disabled={loading}>↻ Refresh</button></div>
         {error && <p className="admin-message is-error" role="alert">{error}</p>}{notice && <p className="admin-message" role="status">{notice}</p>}{loading ? <div className="admin-empty">Loading {section}…</div> : content}
