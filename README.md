@@ -39,6 +39,20 @@ For AI mock interviews, place `OPENAI_API_KEY` in `backend/.env`. The backend lo
 
 The FastAPI analysis, resume extraction, readability, and interview endpoints require a signed-in Supabase user. The backend verifies each bearer token with Supabase Auth. In Render, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the same project URL and publishable key used by the frontend, set `CAREER_OS_ALLOWED_ORIGINS` to the exact Vercel origin (for example, `https://career-os.example.com`), and keep `OPENAI_API_KEY` only in the backend service. The interview endpoint is limited to 12 requests per user per 10 minutes. This initial limiter is held in the running backend process, so configure a shared Redis-backed limiter before adding backend instances or relying on limits across restarts.
 
+## Admin console
+
+Run `supabase/migrations/20261217000100_add_admin_console.sql` in the Supabase SQL Editor. In Render, add `SUPABASE_SECRET_KEY` using a Supabase secret key (or legacy service-role key). Keep it only in the backend environment; never prefix it with `VITE_` or add it to frontend environment files. Redeploy or restart the API after saving it.
+
+To grant admin access, replace the email and run this once in the Supabase SQL Editor:
+
+```sql
+insert into public.admin_users (user_id)
+select id from auth.users where email = 'admin@example.com'
+on conflict (user_id) do nothing;
+```
+
+The account must already exist in Supabase Auth. Admin access is checked by FastAPI against the server-only `admin_users` table. Admins use the separate `/admin/login` screen; `/admin` includes an operations overview, user ban controls, support queue, feature flags, service settings, AI usage records, and audit history. Feature flags and maintenance mode gate the corresponding FastAPI features. The support module is ready to manage requests once a support intake channel is added. AI usage rows are recorded for mock-interview API calls; token counts remain zero until the OpenAI response usage is wired through.
+
 ## Resume comparison
 
 Sign in, open an application, and select **Resume match**. Paste the job description and upload a PDF or DOCX resume, or enter resume text manually. Review the extracted text, then select **Analyze match**. The API compares recognized skill mentions and returns excerpts from both texts. Select **Save match** to store the texts and report with the application in Supabase.

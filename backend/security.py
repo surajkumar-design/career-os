@@ -11,6 +11,11 @@ from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
+if __package__:
+    from .admin_service import is_admin, runtime_controls
+else:
+    from admin_service import is_admin, runtime_controls
+
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -63,14 +68,33 @@ async def require_authenticated_user(
     return AuthenticatedUser(id=user_id)
 
 
+async def require_admin(user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)]) -> AuthenticatedUser:
+    """Require a valid Supabase user explicitly listed in the server-only admin table."""
+    if not await is_admin(user.id):
+        raise HTTPException(status_code=403, detail="Admin access is required.")
+    return user
+
+
+def require_product_access(feature: str):
+    async def dependency(user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)]) -> AuthenticatedUser:
+        flags, settings = await runtime_controls()
+        if settings.get("maintenance_mode") is True:
+            raise HTTPException(status_code=503, detail="Career OS is temporarily under maintenance. Please try again soon.")
+        if flags.get(feature) is False:
+            raise HTTPException(status_code=503, detail="This feature is temporarily unavailable.")
+        return user
+
+    return dependency
+
+
 _INTERVIEW_REQUEST_LIMIT = 12
 _INTERVIEW_WINDOW_SECONDS = 10 * 60
 _interview_requests: dict[str, deque[float]] = defaultdict(deque)
 _interview_requests_lock = Lock()
 
 
-def enforce_interview_rate_limit(user_id: str) -> None:
-    """Limit interview generation to 12 turns per user in a rolling 10 minutes."""
+def enforce_interview_rate_limit(user_id: str, limit: int = _INTERVIEW_REQUEST_LIMIT) -> None:
+    """Limit interview generation to the configured number of turns per rolling window."""
     now = monotonic()
     with _interview_requests_lock:
         for tracked_user, timestamps in list(_interview_requests.items()):
@@ -81,7 +105,7 @@ def enforce_interview_rate_limit(user_id: str) -> None:
         while timestamps and now - timestamps[0] >= _INTERVIEW_WINDOW_SECONDS:
             timestamps.popleft()
 
-        if len(timestamps) >= _INTERVIEW_REQUEST_LIMIT:
+        if len(timestamps) >= limit:
             retry_after = max(1, int(_INTERVIEW_WINDOW_SECONDS - (now - timestamps[0])))
             raise HTTPException(
                 status_code=429,

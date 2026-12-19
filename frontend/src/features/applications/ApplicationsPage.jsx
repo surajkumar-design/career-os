@@ -1,9 +1,10 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
 import ApplicationForm from './ApplicationForm'
 import { applicationStatuses } from './applicationService'
 import { useApplications } from './useApplications'
+import { adminService } from '../admin/adminService'
 import './applications.css'
 
 const ApplicationCard = memo(function ApplicationCard({ application, onEdit, onDelete }) {
@@ -41,6 +42,8 @@ export default function ApplicationsPage({ user, auth }) {
   const [filter, setFilter] = useState('all')
   const [form, setForm] = useState(null)
   const [formOpen, setFormOpen] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false)
+  useEffect(() => { adminService.check().then(() => setIsAdmin(true)).catch(() => setIsAdmin(false)) }, [])
   const filtered = useMemo(
     () => filter === 'all' ? applications : applications.filter((item) => item.status === filter),
     [applications, filter],
@@ -64,6 +67,7 @@ export default function ApplicationsPage({ user, auth }) {
       <header className="dashboard-topbar">
         <Brand />
         <div className="dashboard-account">
+          {isAdmin && <Link className="text-button" to="/admin">Admin</Link>}
           <span className="dashboard-user-email">{user.email}</span>
           <button className="text-button" type="button" onClick={auth.signOut} disabled={auth.busy}>{auth.busy ? 'Signing out…' : 'Sign out'}</button>
         </div>

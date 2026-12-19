@@ -9,6 +9,8 @@ const AuthPage = lazy(() => import('./features/auth/AuthPage'))
 const ForgotPasswordPage = lazy(() => import('./features/auth/RecoveryPages').then((module) => ({ default: module.ForgotPasswordPage })))
 const ResetPasswordPage = lazy(() => import('./features/auth/RecoveryPages').then((module) => ({ default: module.ResetPasswordPage })))
 const ApplicationsPage = lazy(() => import('./features/applications/ApplicationsPage'))
+const AdminPage = lazy(() => import('./features/admin/AdminPage'))
+const AdminLoginPage = lazy(() => import('./features/admin/AdminLoginPage'))
 const MatchView = lazy(() => import('./features/match/MatchView'))
 const PreparationView = lazy(() => import('./features/applications/PreparationView'))
 const MockInterviewView = lazy(() => import('./features/interviews/MockInterviewView'))
@@ -23,6 +25,14 @@ function ProtectedRoute() {
   if (checking) return <RouteLoading />
   if (!user) return <Navigate to="/auth" replace state={{ from: location }} />
   return <Outlet />
+}
+
+function AdminProtectedRoute() {
+  const { user, checking } = useAuth()
+  if (checking) return <RouteLoading />
+  const authorizedUserId = window.sessionStorage.getItem('career-os-admin-access')
+  if (!user || authorizedUserId !== user.id) return <Navigate to="/admin/login" replace />
+  return <AdminPage />
 }
 
 function PublicRoute() {
@@ -117,6 +127,8 @@ export default function App() {
         <Route path="/auth" element={<PublicRoute />} />
         <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
         <Route path="/reset-password" element={<PasswordResetRoute />} />
+        <Route path="/admin/login" element={<AdminLoginPage />} />
+        <Route path="/admin" element={<AdminProtectedRoute />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/applications" element={<ApplicationsRoute />} />
           <Route path="/applications/:applicationId" element={<ApplicationRoute />}>
