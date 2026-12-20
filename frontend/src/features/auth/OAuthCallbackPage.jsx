@@ -36,7 +36,12 @@ export default function OAuthCallbackPage() {
           navigate('/auth', { replace: true, state: { authNotice: 'No user found.' } })
           return
         }
-        navigate(takeOAuthReturnPath(), { replace: true })
+        if (window.localStorage.getItem('career-os-recovery-challenge')) {
+          clearOAuthReturnPath()
+          navigate('/account-recovery', { replace: true })
+        } else {
+          navigate(takeOAuthReturnPath(), { replace: true })
+        }
       } catch (error) {
         if (active) {
           clearOAuthReturnPath()

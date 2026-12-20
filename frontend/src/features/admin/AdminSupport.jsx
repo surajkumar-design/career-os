@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { adminService } from './adminService'
 
 const dateLabel = (value) => value ? new Date(value).toLocaleString() : '—'
@@ -6,11 +6,24 @@ const dateLabel = (value) => value ? new Date(value).toLocaleString() : '—'
 export default function AdminSupport({ requests, run, saving }) {
   const [selectedId, setSelectedId] = useState('')
   const [notes, setNotes] = useState('')
+  const [messages, setMessages] = useState([])
+  const [reply, setReply] = useState('')
+  const [error, setError] = useState('')
   const selected = requests.find((item) => item.id === selectedId)
+
+  useEffect(() => {
+    if (!selectedId) return
+    let active = true
+    adminService.supportMessages(selectedId).then((rows) => { if (active) setMessages(rows) }).catch((problem) => { if (active) setError(problem.message) })
+    return () => { active = false }
+  }, [selectedId])
 
   const choose = (item) => {
     setSelectedId(item.id)
     setNotes(item.admin_notes || '')
+    setMessages([])
+    setReply('')
+    setError('')
   }
 
   return <>
@@ -25,10 +38,24 @@ export default function AdminSupport({ requests, run, saving }) {
     {selected && <section className="admin-review" aria-label="Support request details">
       <h2>{selected.subject}</h2><p>{selected.contact_email || 'No contact email'} · {dateLabel(selected.created_at)}</p>
       <div className="admin-support-message">{selected.message}</div>
+      <h3>Conversation</h3>
+      <div className="admin-history">{messages.map((item) => <div key={item.id}><strong>{item.sender === 'admin' ? 'Support' : 'User'}</strong> · {dateLabel(item.created_at)}<p>{item.message}</p></div>)}</div>
+      <form className="admin-action-form" onSubmit={async (event) => {
+        event.preventDefault(); setError('')
+        try {
+          const saved = await run(() => adminService.replySupport(selected.id, reply), 'Reply saved to the ticket.')
+          if (saved) { setMessages(await adminService.supportMessages(selected.id)); setReply('') }
+        } catch (problem) { setError(problem.message) }
+      }}>
+        <label htmlFor="admin-support-reply">Reply visible to the ticket holder</label>
+        <textarea id="admin-support-reply" minLength="1" maxLength="4000" required value={reply} onChange={(event) => setReply(event.target.value)} />
+        <button className="admin-button" type="submit" disabled={saving || !reply.trim()}>Send reply</button>
+      </form>
+      {error && <p className="admin-message is-error" role="alert">{error}</p>}
       <label htmlFor="admin-support-notes">Internal notes</label>
       <textarea id="admin-support-notes" value={notes} maxLength="5000" onChange={(event) => setNotes(event.target.value)} />
       <button className="admin-button" type="button" disabled={saving} onClick={() => run(() => adminService.updateSupport(selected.id, { admin_notes: notes }), 'Support notes saved.')}>Save notes</button>
-      <p className="admin-guidance">Verify account ownership before restoring access. A support request is not proof of misuse or ownership by itself.</p>
+      <p className="admin-guidance">The ticket link proves access to this conversation, not ownership of the account email. Verify ownership before restoring access. For an appeal, review the account decision and evidence, then record the outcome in your reply and notes.</p>
     </section>}
   </>
 }

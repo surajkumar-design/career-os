@@ -1,13 +1,18 @@
 import os
 import re
+import base64
+import hashlib
+import hmac
+import json
+import secrets
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from time import perf_counter
 from typing import Literal
 from uuid import UUID
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -17,14 +22,14 @@ if __package__:
     from .resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from .resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
     from .security import AuthenticatedUser, enforce_interview_rate_limit, enforce_support_rate_limit, require_authenticated_user, require_admin, require_product_access
-    from .admin_service import audit, is_admin, log_security_event, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
+    from .admin_service import account_state, audit, is_admin, log_security_event, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
 else:
     from matching import MatchReport, MatchRequest, analyze_match
     from interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn
     from resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
     from security import AuthenticatedUser, enforce_interview_rate_limit, enforce_support_rate_limit, require_authenticated_user, require_admin, require_product_access
-    from admin_service import audit, is_admin, log_security_event, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
+    from admin_service import account_state, audit, is_admin, log_security_event, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
 
 
 load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
@@ -38,7 +43,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-Ticket-Token"],
 )
 
 
@@ -95,6 +100,7 @@ async def interview_turn(
     except HTTPException as error:
         if error.status_code == 429:
             await log_security_event(user.id, "rate_limit_reached", "mock_interviews")
+            await _auto_lock_repeated_limit_abuse(user.id)
         raise
     started = perf_counter()
     try:
@@ -116,6 +122,31 @@ async def _log_ai_usage(user_id: str, feature: str, status: str, duration_ms: in
         pass
 
 
+async def _auto_lock_repeated_limit_abuse(user_id: str) -> None:
+    """Pause an account after repeated server-observed limit denials, with email recovery available."""
+    try:
+        since = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+        events = await table_rows("security_events", params={
+            "select": "id", "user_id": f"eq.{user_id}", "event_type": "eq.rate_limit_reached",
+            "created_at": f"gte.{since}", "limit": "10",
+        })
+        if len(events) < 10 or await is_admin(user_id):
+            return
+        reason = "Automatically paused after 10 interview rate-limit denials within 10 minutes."
+        inserted = await request_admin("POST", "/rest/v1/account_restrictions", body={
+            "user_id": user_id, "state": "locked", "reason": reason,
+        }, prefer="resolution=ignore-duplicates,return=representation")
+        if inserted:
+            await request_admin("POST", "/rest/v1/account_action_history", body={
+                "user_id": user_id, "action": "lock", "reason": reason,
+                "evidence_type": "security_event", "evidence_id": events[-1]["id"],
+                "evidence_note": "Threshold reached from server-observed rate-limit denials; review for false positives.",
+            }, prefer="return=minimal")
+    except HTTPException:
+        # A logging outage must not turn a rate-limit response into a server error.
+        pass
+
+
 class SupportUpdate(BaseModel):
     status: Literal["open", "in_progress", "resolved", "closed"] | None = None
     priority: Literal["low", "normal", "high", "urgent"] | None = None
@@ -124,7 +155,7 @@ class SupportUpdate(BaseModel):
 
 class SupportCreate(BaseModel):
     email: str = Field(min_length=5, max_length=254)
-    category: Literal["account_access", "appeal", "general"]
+    category: Literal["account_access", "compromised_account", "appeal", "general"]
     subject: str = Field(min_length=5, max_length=160)
     message: str = Field(min_length=20, max_length=4000)
     website: str = Field(default="", max_length=200)
@@ -136,6 +167,35 @@ class RestrictionUpdate(BaseModel):
     evidence_note: str = Field(default="", max_length=3000)
     evidence_type: Literal["security_event", "ai_usage"] | None = None
     evidence_id: UUID | None = None
+    immediate_ban: bool = False
+
+
+class WarningCreate(BaseModel):
+    reason: str = Field(min_length=10, max_length=1000)
+    evidence_note: str = Field(min_length=10, max_length=3000)
+    evidence_type: Literal["security_event", "ai_usage"]
+    evidence_id: UUID
+
+
+class TicketMessage(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class AdminTicketMessage(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class SelfLock(BaseModel):
+    reason: str = Field(min_length=10, max_length=1000)
+
+
+class RecoveryRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+
+
+class RecoveryComplete(BaseModel):
+    challenge_id: UUID
 
 
 class EnabledUpdate(BaseModel):
@@ -174,12 +234,55 @@ async def create_support_request(body: SupportCreate):
     if len(subject) < 5 or len(message) < 20:
         raise HTTPException(status_code=422, detail="Add a subject and describe the issue in at least 20 characters.")
     enforce_support_rate_limit(email)
-    await request_admin("POST", "/rest/v1/support_requests", body={
+    token = secrets.token_urlsafe(32)
+    rows = await request_admin("POST", "/rest/v1/support_requests", body={
         "contact_email": email,
         "category": body.category,
         "subject": subject,
         "message": message,
+        "priority": "urgent" if body.category == "compromised_account" else "normal",
+        "access_token_hash": hashlib.sha256(token.encode()).hexdigest(),
+    }, prefer="return=representation")
+    ticket = rows[0] if rows else None
+    if not ticket:
+        raise HTTPException(status_code=502, detail="Could not create a support ticket.")
+    await request_admin("POST", "/rest/v1/support_messages", body={
+        "request_id": ticket["id"], "sender": "user", "message": message,
     }, prefer="return=minimal")
+    return {"ok": True, "id": ticket["id"], "token": token}
+
+
+def _ticket_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+async def _ticket(request_id: UUID, token: str) -> dict:
+    rows = await table_rows("support_requests", params={"select": "*", "id": f"eq.{request_id}", "limit": "1"})
+    ticket = rows[0] if rows else None
+    if not ticket or not ticket.get("access_token_hash") or not hmac.compare_digest(ticket["access_token_hash"], _ticket_hash(token)):
+        raise HTTPException(status_code=404, detail="Ticket not found. Check the private link you saved.")
+    return ticket
+
+
+@app.get("/api/support-requests/{request_id}")
+async def read_support_ticket(request_id: UUID, request: Request):
+    ticket = await _ticket(request_id, request.headers.get("X-Ticket-Token", ""))
+    messages = await table_rows("support_messages", params={"select": "id,sender,message,created_at", "request_id": f"eq.{request_id}", "order": "created_at.asc"})
+    return {"id": ticket["id"], "category": ticket["category"], "subject": ticket["subject"],
+            "status": ticket["status"], "created_at": ticket["created_at"], "messages": messages}
+
+
+@app.post("/api/support-requests/{request_id}/messages", status_code=201)
+async def reply_to_support_ticket(request_id: UUID, body: TicketMessage):
+    ticket = await _ticket(request_id, body.token)
+    if ticket["status"] == "closed":
+        raise HTTPException(status_code=409, detail="This ticket is closed. Create a new request if you need more help.")
+    enforce_support_rate_limit(ticket["contact_email"])
+    await request_admin("POST", "/rest/v1/support_messages", body={
+        "request_id": str(request_id), "sender": "user", "message": body.message.strip(),
+    }, prefer="return=minimal")
+    await request_admin("PATCH", "/rest/v1/support_requests", params={"id": f"eq.{request_id}"},
+                        body={"status": "open", "updated_at": datetime.now(timezone.utc).isoformat()}, prefer="return=minimal")
     return {"ok": True}
 
 
@@ -198,11 +301,12 @@ async def admin_overview(_admin: AuthenticatedUser = Depends(require_admin)):
 async def admin_users(page: int = 1, per_page: int = 25, search: str = "",
                       _admin: AuthenticatedUser = Depends(require_admin)):
     page, per_page = max(page, 1), min(max(per_page, 1), 100)
-    result = await request_admin("GET", "/auth/v1/admin/users", params={"page": page, "per_page": per_page})
-    users = result.get("users", []) if isinstance(result, dict) else []
     if search.strip():
-        term = search.strip().casefold()
-        users = [item for item in users if term in str(item.get("email", "")).casefold() or term in str(item.get("id", "")).casefold()]
+        users = await request_admin("POST", "/rest/v1/rpc/admin_search_users", body={"search_term": search.strip()})
+        users = users[(page - 1) * per_page:page * per_page]
+    else:
+        result = await request_admin("GET", "/auth/v1/admin/users", params={"page": page, "per_page": per_page})
+        users = result.get("users", []) if isinstance(result, dict) else []
     user_ids = [item["id"] for item in users if item.get("id")]
     restrictions = await table_rows("account_restrictions", params={
         "select": "user_id,state", "user_id": f"in.({','.join(user_ids)})",
@@ -259,6 +363,12 @@ async def admin_set_restriction(target_id: UUID, body: RestrictionUpdate,
         raise HTTPException(status_code=409, detail="Unban the account before locking it.")
     if body.state == "banned" and (not body.evidence_type or not body.evidence_id or len(body.evidence_note.strip()) < 10):
         raise HTTPException(status_code=422, detail="A ban requires a linked evidence record and an explanation.")
+    if body.state == "banned" and not body.immediate_ban:
+        recent = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+        warnings = await table_rows("account_action_history", params={"select": "id", "user_id": f"eq.{user_id}",
+                                                                "action": "eq.warn", "created_at": f"gte.{recent}", "limit": "1"})
+        if not warnings:
+            raise HTTPException(status_code=422, detail="Warn this account first, or mark the ban as urgent for serious misuse.")
     if body.evidence_type or body.evidence_id:
         if not body.evidence_type or not body.evidence_id:
             raise HTTPException(status_code=422, detail="Choose a complete evidence record.")
@@ -268,9 +378,11 @@ async def admin_set_restriction(target_id: UUID, body: RestrictionUpdate,
         if not linked:
             raise HTTPException(status_code=422, detail="That evidence record does not belong to this account.")
     action = ("unban" if previous_state == "banned" else "unlock") if body.state == "active" else ("ban" if body.state == "banned" else "lock")
-    await request_admin("PUT", f"/auth/v1/admin/users/{user_id}", body={
-        "ban_duration": "none" if body.state == "active" else "876000h",
-    })
+    auth_will_change = body.state == "banned" or previous_state == "banned" or (body.state == "active" and _auth_ban_active(user))
+    if auth_will_change:
+        await request_admin("PUT", f"/auth/v1/admin/users/{user_id}", body={
+            "ban_duration": "876000h" if body.state == "banned" else "none",
+        })
     try:
         if body.state == "active":
             await request_admin("DELETE", "/rest/v1/account_restrictions", params={"user_id": f"eq.{user_id}"})
@@ -286,9 +398,10 @@ async def admin_set_restriction(target_id: UUID, body: RestrictionUpdate,
         }, prefer="return=minimal")
     except HTTPException:
         # Restore Auth and application access if recording the decision failed.
-        await request_admin("PUT", f"/auth/v1/admin/users/{user_id}", body={
-            "ban_duration": "none" if previous_state == "active" else "876000h",
-        })
+        if auth_will_change:
+            await request_admin("PUT", f"/auth/v1/admin/users/{user_id}", body={
+                "ban_duration": "876000h" if _auth_ban_active(user) else "none",
+            })
         if previous_state == "active":
             await request_admin("DELETE", "/rest/v1/account_restrictions", params={"user_id": f"eq.{user_id}"})
         else:
@@ -309,6 +422,103 @@ async def admin_set_restriction(target_id: UUID, body: RestrictionUpdate,
     return {"ok": True, "state": body.state}
 
 
+@app.post("/api/admin/users/{target_id}/warning", status_code=201)
+async def admin_warn_user(target_id: UUID, body: WarningCreate, admin: AuthenticatedUser = Depends(require_admin)):
+    user_id = str(target_id)
+    if user_id == admin.id or await is_admin(user_id):
+        raise HTTPException(status_code=400, detail="Administrator accounts cannot be warned here.")
+    user = await request_admin("GET", f"/auth/v1/admin/users/{user_id}")
+    if isinstance(user, dict) and isinstance(user.get("user"), dict):
+        user = user["user"]
+    if not isinstance(user, dict) or not user.get("id"):
+        raise HTTPException(status_code=404, detail="User not found.")
+    table = {"security_event": "security_events", "ai_usage": "ai_usage_events"}[body.evidence_type]
+    evidence = await table_rows(table, params={"select": "id,user_id", "id": f"eq.{body.evidence_id}", "limit": "1"})
+    if not evidence or evidence[0].get("user_id") != user_id:
+        raise HTTPException(status_code=422, detail="That evidence record does not belong to this account.")
+    await request_admin("POST", "/rest/v1/account_action_history", body={
+        "user_id": user_id, "actor_user_id": admin.id, "action": "warn", "reason": body.reason.strip(),
+        "evidence_note": body.evidence_note.strip(), "evidence_type": body.evidence_type,
+        "evidence_id": str(body.evidence_id),
+    }, prefer="return=minimal")
+    await audit(admin.id, "user_warn", "user", user_id, {"evidence_type": body.evidence_type, "evidence_id": str(body.evidence_id)})
+    return {"ok": True}
+
+
+@app.get("/api/account/warnings")
+async def my_warnings(user: AuthenticatedUser = Depends(require_authenticated_user)):
+    return await table_rows("account_action_history", params={
+        "select": "id,reason,created_at", "user_id": f"eq.{user.id}", "action": "eq.warn",
+        "order": "created_at.desc", "limit": "10",
+    })
+
+
+@app.post("/api/account/secure", status_code=201)
+async def secure_my_account(body: SelfLock, user: AuthenticatedUser = Depends(require_authenticated_user)):
+    if await account_state(user.id) != "active":
+        raise HTTPException(status_code=409, detail="This account is already restricted.")
+    if await is_admin(user.id):
+        raise HTTPException(status_code=400, detail="Use the administrator recovery process for this account.")
+    await request_admin("POST", "/rest/v1/account_restrictions", body={
+        "user_id": user.id, "state": "locked", "reason": "Account holder reported possible compromise: " + body.reason.strip(),
+    }, prefer="return=minimal")
+    await request_admin("POST", "/rest/v1/account_action_history", body={
+        "user_id": user.id, "actor_user_id": user.id, "action": "self_lock", "reason": body.reason.strip(),
+    }, prefer="return=minimal")
+    await log_security_event(user.id, "account_self_locked", "account")
+    return {"ok": True}
+
+
+def _validated_claims(request: Request) -> dict:
+    try:
+        token = request.headers["authorization"].split(" ", 1)[1]
+        payload = token.split(".")[1]
+        return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (KeyError, IndexError, ValueError, TypeError):
+        raise HTTPException(status_code=401, detail="A valid session is required.") from None
+
+
+@app.post("/api/account/recovery-requests", status_code=201)
+async def start_account_recovery(body: RecoveryRequest):
+    email = body.email.strip().lower()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    enforce_support_rate_limit(email)
+    rows = await request_admin("POST", "/rest/v1/account_recovery_challenges", body={"email": email}, prefer="return=representation")
+    return {"challenge_id": rows[0]["id"]}
+
+
+@app.post("/api/account/recovery-complete")
+async def complete_account_recovery(body: RecoveryComplete, request: Request,
+                                    user: AuthenticatedUser = Depends(require_authenticated_user)):
+    rows = await table_rows("account_recovery_challenges", params={"select": "*", "id": f"eq.{body.challenge_id}", "limit": "1"})
+    challenge = rows[0] if rows else None
+    if not challenge or challenge.get("used_at") or datetime.fromisoformat(challenge["expires_at"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Recovery request expired. Start again.")
+    claims = _validated_claims(request)
+    if claims.get("sub") != user.id or str(claims.get("email", "")).lower() != challenge["email"]:
+        raise HTTPException(status_code=403, detail="Sign in with the email on this account.")
+    created = datetime.fromisoformat(challenge["created_at"].replace("Z", "+00:00")).timestamp()
+    methods = claims.get("amr") or []
+    if not any(item.get("method") in {"magiclink", "otp", "oauth", "oauth_provider/authorization_code"}
+               and isinstance(item.get("timestamp"), (int, float)) and item["timestamp"] >= created - 5
+               for item in methods if isinstance(item, dict)):
+        raise HTTPException(status_code=403, detail="Use a fresh email or Google sign-in before restoring access.")
+    if await account_state(user.id) != "locked":
+        raise HTTPException(status_code=409, detail="Only locked accounts can use self-service recovery.")
+    claimed = await request_admin("PATCH", "/rest/v1/account_recovery_challenges", params={"id": f"eq.{body.challenge_id}", "used_at": "is.null"},
+                                  body={"used_at": datetime.now(timezone.utc).isoformat()}, prefer="return=representation")
+    if not claimed:
+        raise HTTPException(status_code=409, detail="This recovery link has already been used.")
+    await request_admin("DELETE", "/rest/v1/account_restrictions", params={"user_id": f"eq.{user.id}", "state": "eq.locked"})
+    await request_admin("POST", "/rest/v1/account_action_history", body={
+        "user_id": user.id, "actor_user_id": user.id, "action": "self_unlock",
+        "reason": "Account holder verified access to the registered email through a fresh sign-in link.",
+    }, prefer="return=minimal")
+    await log_security_event(user.id, "account_self_unlocked", "account")
+    return {"ok": True}
+
+
 @app.get("/api/admin/support-requests")
 async def admin_support_requests(status: str | None = None, _admin: AuthenticatedUser = Depends(require_admin)):
     params = {"select": "*", "order": "created_at.desc", "limit": "200"}
@@ -326,6 +536,28 @@ async def admin_update_support(request_id: str, body: SupportUpdate, admin: Auth
     result = await request_admin("PATCH", "/rest/v1/support_requests", params={"id": f"eq.{request_id}"}, body=changes, prefer="return=representation")
     await audit(admin.id, "support_request_updated", "support_request", request_id, {k: v for k, v in changes.items() if k not in {"admin_notes", "updated_at"}})
     return result
+
+
+@app.get("/api/admin/support-requests/{request_id}/messages")
+async def admin_support_messages(request_id: UUID, _admin: AuthenticatedUser = Depends(require_admin)):
+    return await table_rows("support_messages", params={"select": "id,sender,message,created_at", "request_id": f"eq.{request_id}", "order": "created_at.asc"})
+
+
+@app.post("/api/admin/support-requests/{request_id}/messages", status_code=201)
+async def admin_reply_support(request_id: UUID, body: AdminTicketMessage,
+                              admin: AuthenticatedUser = Depends(require_admin)):
+    rows = await table_rows("support_requests", params={"select": "id,status", "id": f"eq.{request_id}", "limit": "1"})
+    if not rows:
+        raise HTTPException(status_code=404, detail="Support ticket not found.")
+    if rows[0]["status"] == "closed":
+        raise HTTPException(status_code=409, detail="Reopen this ticket before replying.")
+    await request_admin("POST", "/rest/v1/support_messages", body={
+        "request_id": str(request_id), "sender": "admin", "message": body.message.strip(),
+    }, prefer="return=minimal")
+    await request_admin("PATCH", "/rest/v1/support_requests", params={"id": f"eq.{request_id}"},
+                        body={"status": "in_progress", "updated_at": datetime.now(timezone.utc).isoformat()}, prefer="return=minimal")
+    await audit(admin.id, "support_reply", "support_request", str(request_id))
+    return {"ok": True}
 
 
 @app.get("/api/admin/features")

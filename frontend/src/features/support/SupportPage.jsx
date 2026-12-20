@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
-import { submitSupportRequest } from './supportService'
+import { replyToTicket, secureAccount, submitSupportRequest, supportTicket } from './supportService'
+import { supabase } from '../../supabaseClient'
 import './support.css'
 
 export default function SupportPage({ user }) {
@@ -13,13 +14,48 @@ export default function SupportPage({ user }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
+  const [ticketAccess, setTicketAccess] = useState(() => {
+    const id = new URLSearchParams(window.location.search).get('ticket')
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('token')
+    return id && token ? { id, token } : null
+  })
+  const [ticket, setTicket] = useState(null)
+  const [reply, setReply] = useState('')
+  const [secureNotice, setSecureNotice] = useState('')
+
+  useEffect(() => {
+    if (!ticketAccess) return
+    supportTicket(ticketAccess.id, ticketAccess.token).then(setTicket).catch((problem) => setError(problem.message))
+  }, [ticketAccess])
+
+  const refreshTicket = async () => {
+    if (ticketAccess) setTicket(await supportTicket(ticketAccess.id, ticketAccess.token))
+  }
 
   const submit = async (event) => {
     event.preventDefault()
     setBusy(true)
     setError('')
     try {
-      await submitSupportRequest({ email, category, subject, message, website })
+      if (category === 'compromised_account' && user && email.trim().toLowerCase() !== user.email?.toLowerCase()) {
+        throw new Error('Use your signed-in account email to secure this account.')
+      }
+      const result = await submitSupportRequest({ email, category, subject, message, website })
+      if (result.id && result.token) {
+        window.history.replaceState(null, '', `/support?ticket=${encodeURIComponent(result.id)}#token=${encodeURIComponent(result.token)}`)
+        setTicketAccess({ id: result.id, token: result.token })
+      }
+      if (category === 'compromised_account' && user && supabase) {
+        const { data } = await supabase.auth.getSession()
+        if (data.session?.access_token) {
+          try {
+            await secureAccount(data.session.access_token, message.slice(0, 1000))
+            setSecureNotice('Your account was locked immediately. Check your email to recover access, or continue this support conversation.')
+          } catch (problem) {
+            setSecureNotice(`Your report was received, but the automatic lock could not finish: ${problem.message}`)
+          }
+        }
+      }
       setSent(true)
     } catch (problem) {
       setError(problem.message)
@@ -33,18 +69,35 @@ export default function SupportPage({ user }) {
     <section className="support-card">
       <p className="form-kicker">Career OS support</p>
       <h1>How can we help?</h1>
-      {sent ? <div className="support-success" role="status">
+      {ticketAccess && ticket ? <div className="support-conversation">
+        <p className="form-kicker">Private support conversation</p>
+        <h2>{ticket.subject}</h2>
+        <p>Status: {ticket.status.replaceAll('_', ' ')}</p>
+        {secureNotice && <p role="status">{secureNotice}</p>}
+        <p><strong>Save this page link.</strong> You need it to read replies and send more details. Replies appear here when you refresh.</p>
+        <button type="button" className="secondary-button" onClick={() => navigator.clipboard.writeText(window.location.href)}>Copy private link</button>
+        <button type="button" className="secondary-button" onClick={refreshTicket}>Refresh messages</button>
+        <div className="support-messages">{ticket.messages.map((item) => <article key={item.id}><strong>{item.sender === 'admin' ? 'Career OS support' : 'You'}</strong><small>{new Date(item.created_at).toLocaleString()}</small><p>{item.message}</p></article>)}</div>
+        {ticket.status !== 'closed' && <form className="support-form" onSubmit={async (event) => {
+          event.preventDefault(); setBusy(true); setError('')
+          try { await replyToTicket(ticketAccess.id, ticketAccess.token, reply); setReply(''); await refreshTicket() }
+          catch (problem) { setError(problem.message) }
+          finally { setBusy(false) }
+        }}><label htmlFor="support-reply">Reply to support</label><textarea id="support-reply" minLength="1" maxLength="4000" required value={reply} onChange={(event) => setReply(event.target.value)} /><button className="primary-button" disabled={busy}>Send reply</button></form>}
+        {error && <p className="error-message" role="alert">{error}</p>}
+      </div> : sent ? <div className="support-success" role="status">
         <h2>Request received</h2>
-        <p>We’ll review your message. If this is about account access, use the email address registered to your Career OS account so we can identify it. We may ask you to verify ownership before restoring access.</p>
+        <p>{secureNotice || 'We’ll review your message. Save the private ticket link in your address bar to return to this conversation.'}</p>
         <Link to="/auth">Return to sign in</Link>
       </div> : <>
-        <p>For a locked account, a ban appeal, or another problem, send a request below. A support request does not unlock an account automatically.</p>
+        <p>For a locked account, possible compromise, a ban appeal, or another problem, send a request below. A report from a signed-in account locks that account immediately. Public reports are reviewed before any account action.</p>
         <form className="support-form" onSubmit={submit}>
           <label htmlFor="support-email">Account email</label>
           <input id="support-email" type="email" autoComplete="email" required maxLength="254" value={email} onChange={(event) => setEmail(event.target.value)} />
           <label htmlFor="support-category">What do you need help with?</label>
           <select id="support-category" value={category} onChange={(event) => setCategory(event.target.value)}>
             <option value="account_access">Locked account or sign-in</option>
+            <option value="compromised_account">I think someone accessed my account</option>
             <option value="appeal">Appeal a ban</option>
             <option value="general">Something else</option>
           </select>

@@ -5,6 +5,7 @@ import { useAuth } from './features/auth/useAuth'
 import { useApplications } from './features/applications/useApplications'
 import { adminService } from './features/admin/adminService'
 import { adminSupabase } from './features/admin/adminSupabaseClient'
+import { accountWarnings } from './features/support/supportService'
 import './styles/shared.css'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage'))
@@ -18,6 +19,7 @@ const MatchView = lazy(() => import('./features/match/MatchView'))
 const PreparationView = lazy(() => import('./features/applications/PreparationView'))
 const MockInterviewView = lazy(() => import('./features/interviews/MockInterviewView'))
 const SupportPage = lazy(() => import('./features/support/SupportPage'))
+const AccountRecoveryPage = lazy(() => import('./features/support/AccountRecoveryPage'))
 
 function RouteLoading() {
   return <main className="loading-screen"><span className="loading-mark">C</span><span>Loading Career OS…</span></main>
@@ -30,6 +32,7 @@ function ProtectedRoute() {
   const navigate = useNavigate()
   const userId = user?.id
   const [role, setRole] = useState({ userId: null, status: 'checking', accountState: 'active' })
+  const [warnings, setWarnings] = useState([])
 
   useEffect(() => {
     let active = true
@@ -42,6 +45,10 @@ function ProtectedRoute() {
         if (active) setRole({ userId, status: isAdmin ? 'admin' : 'user', accountState: account.data || 'active' })
       })
       .catch(() => { if (active) setRole({ userId, status: 'error' }) })
+    import('./supabaseClient').then(({ supabase }) => supabase.auth.getSession())
+      .then(({ data }) => data.session?.access_token ? accountWarnings(data.session.access_token) : [])
+      .then((rows) => { if (active) setWarnings(rows || []) })
+      .catch(() => {})
     return () => { active = false }
   }, [userId])
 
@@ -60,10 +67,11 @@ function ProtectedRoute() {
       <h1>Account {role.accountState}</h1>
       <p>{role.accountState === 'locked' ? 'Access is temporarily paused while this account is reviewed.' : 'This account cannot use Career OS. You can ask us to review the decision.'}</p>
       <Link className="primary-button" to="/support">Contact support</Link>
+      {role.accountState === 'locked' && <Link className="secondary-button" to="/account-recovery">Recover with email</Link>}
       <button className="secondary-button" type="button" onClick={() => auth.signOut()}>Sign out</button>
     </div></main>
   }
-  return <Outlet />
+  return <>{warnings.length > 0 && <div className="account-warning" role="status"><strong>Account warning</strong><p>{warnings[0].reason}</p><Link to="/support">Contact support if you think this is incorrect.</Link></div>}<Outlet /></>
 }
 
 function AdminProtectedRoute() {
@@ -191,6 +199,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
         <Route path="/reset-password" element={<PasswordResetRoute />} />
         <Route path="/support" element={<SupportPage user={user} />} />
+        <Route path="/account-recovery" element={<AccountRecoveryPage />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/admin" element={<AdminProtectedRoute />} />
         <Route element={<ProtectedRoute />}>

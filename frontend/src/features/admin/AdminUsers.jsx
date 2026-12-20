@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { adminService } from './adminService'
 
 const dateLabel = (value) => value ? new Date(value).toLocaleString() : '—'
-const actionLabel = { locked: 'Lock account', banned: 'Ban account', active: 'Restore access' }
+const actionLabel = { warn: 'Send warning', locked: 'Lock account', banned: 'Ban account', active: 'Restore access' }
 
 export default function AdminUsers({ users, search, setSearch, onSearch, onPage, refresh }) {
   const [selectedId, setSelectedId] = useState('')
@@ -16,6 +16,7 @@ export default function AdminUsers({ users, search, setSearch, onSearch, onPage,
   const [reason, setReason] = useState('')
   const [evidenceValue, setEvidenceValue] = useState('')
   const [evidenceNote, setEvidenceNote] = useState('')
+  const [immediateBan, setImmediateBan] = useState(false)
 
   const loadReview = useCallback(async (id) => {
     setLoading(true)
@@ -41,6 +42,7 @@ export default function AdminUsers({ users, search, setSearch, onSearch, onPage,
     setReason('')
     setEvidenceValue('')
     setEvidenceNote('')
+    setImmediateBan(false)
     loadReview(id)
   }
 
@@ -52,16 +54,21 @@ export default function AdminUsers({ users, search, setSearch, onSearch, onPage,
     setError('')
     setNotice('')
     try {
-      await adminService.setRestriction(review.user.id, {
-        state: nextState, reason: reason.trim(), evidence_note: evidenceNote.trim(), evidence_type, evidence_id,
-      })
+      if (nextState === 'warn') {
+        await adminService.warnUser(review.user.id, { reason: reason.trim(), evidence_note: evidenceNote.trim(), evidence_type, evidence_id })
+      } else {
+        await adminService.setRestriction(review.user.id, {
+          state: nextState, reason: reason.trim(), evidence_note: evidenceNote.trim(), evidence_type, evidence_id, immediate_ban: immediateBan,
+        })
+      }
       const result = await loadReview(review.user.id)
       refresh()
-      setNotice(result ? `Account ${result.state === 'active' ? 'restored' : result.state}.` : 'Account action saved. Refresh to review it.')
+      setNotice(nextState === 'warn' ? 'Warning recorded. The user will see it when signed in.' : (result ? `Account ${result.state === 'active' ? 'restored' : result.state}.` : 'Account action saved. Refresh to review it.'))
       setNextState('')
       setReason('')
       setEvidenceValue('')
       setEvidenceNote('')
+      setImmediateBan(false)
     } catch (problem) {
       setError(problem.message || 'Could not change account access.')
     } finally {
@@ -76,12 +83,12 @@ export default function AdminUsers({ users, search, setSearch, onSearch, onPage,
       label: `AI usage: ${item.feature} · ${item.status} · ${dateLabel(item.created_at)}` })),
   ] : []
   const options = review?.state === 'active'
-    ? [['locked', 'Lock account'], ['banned', 'Ban account']]
+    ? [['warn', 'Warn account'], ['locked', 'Lock account'], ['banned', 'Ban account']]
     : review?.state === 'locked'
       ? [['active', 'Unlock account'], ['banned', 'Ban account']]
       : [['active', 'Unban account']]
   const canSubmit = reason.trim().length >= 10 && nextState &&
-    (nextState !== 'banned' || (evidenceValue && evidenceNote.trim().length >= 10))
+    (!['banned', 'warn'].includes(nextState) || (evidenceValue && evidenceNote.trim().length >= 10))
 
   return <>
     <div className="admin-policy"><strong>Account access rules</strong><p>Use a lock to protect an account while investigating possible compromise. Ban only for confirmed serious or repeated misuse of Career OS, such as deliberate unauthorized access or sustained attempts to bypass service limits. A failed sign-in, ordinary AI use, or one rejected file is not proof of misuse.</p></div>
@@ -109,7 +116,7 @@ export default function AdminUsers({ users, search, setSearch, onSearch, onPage,
         <div className="admin-evidence-grid">
           <div><h3>Security events</h3>{review.security_events.length ? review.security_events.map((row) => <p key={row.id}>{row.event_type} · {row.feature || 'account'} <small>{dateLabel(row.created_at)}</small>{row.details?.reason && <small>{row.details.reason}</small>}</p>) : <p>No recorded security events.</p>}</div>
           <div><h3>AI usage</h3>{review.ai_usage.length ? review.ai_usage.map((row) => <p key={row.id}>{row.feature} · {row.status} · {row.duration_ms} ms <small>{dateLabel(row.created_at)}</small></p>) : <p>No recorded AI usage.</p>}</div>
-          <div><h3>Support requests</h3>{review.support_requests.length ? review.support_requests.map((row) => <p key={row.id}>{row.subject} · {row.status} <small>{dateLabel(row.created_at)}</small><small>{row.message}</small></p>) : <p>No linked support requests.</p>}</div>
+          <div><h3>Support requests</h3><small>Requests matched by email are unverified. Do not treat them as proof of ownership or misuse.</small>{review.support_requests.length ? review.support_requests.map((row) => <p key={row.id}>{row.subject} · {row.status} <small>{dateLabel(row.created_at)}</small><small>{row.message}</small></p>) : <p>No linked support requests.</p>}</div>
         </div>
         <form className="admin-action-form" onSubmit={submitAction}>
           <h3>Decide account access</h3>
@@ -117,10 +124,11 @@ export default function AdminUsers({ users, search, setSearch, onSearch, onPage,
           <select id="admin-next-state" required value={nextState} onChange={(event) => setNextState(event.target.value)}><option value="">Choose an action</option>{options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           <label htmlFor="admin-reason">Reason for this decision</label>
           <textarea id="admin-reason" required minLength="10" maxLength="1000" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Describe the verified reason or why access is being restored." />
-          <label htmlFor="admin-evidence">Linked evidence {nextState === 'banned' ? '(required)' : '(optional)'}</label>
+          <label htmlFor="admin-evidence">Linked evidence {['banned', 'warn'].includes(nextState) ? '(required)' : '(optional)'}</label>
           <select id="admin-evidence" value={evidenceValue} onChange={(event) => setEvidenceValue(event.target.value)}><option value="">No linked record</option>{evidence.map((item) => <option key={`${item.type}:${item.id}`} value={`${item.type}:${item.id}`}>{item.label}</option>)}</select>
-          <label htmlFor="admin-evidence-note">Evidence explanation {nextState === 'banned' ? '(required)' : '(optional)'}</label>
+          <label htmlFor="admin-evidence-note">Evidence explanation {['banned', 'warn'].includes(nextState) ? '(required)' : '(optional)'}</label>
           <textarea id="admin-evidence-note" maxLength="3000" value={evidenceNote} onChange={(event) => setEvidenceNote(event.target.value)} placeholder="Explain why the selected record supports this decision. A flag alone is not proof." />
+          {nextState === 'banned' && <label><input type="checkbox" checked={immediateBan} onChange={(event) => setImmediateBan(event.target.checked)} /> Immediate ban for serious misuse without a prior warning</label>}
           <button className="admin-button" type="submit" disabled={saving || !canSubmit}>{saving ? 'Saving…' : (actionLabel[nextState] || 'Save decision')}</button>
         </form>
         <h3>Decision history</h3>

@@ -36,8 +36,8 @@ export default function AdminPage({ adminUser }) {
   const refresh = useCallback(() => dispatch(loadAdminSection({ section, search })), [dispatch, section, search])
   const run = useCallback(async (operation, successMessage) => {
     setSaving(true)
-    try { await operation(); dispatch(adminNotice(successMessage)); refresh() }
-    catch (problem) { dispatch(adminError(problem.message || 'The change could not be saved.')) }
+    try { await operation(); dispatch(adminNotice(successMessage)); refresh(); return true }
+    catch (problem) { dispatch(adminError(problem.message || 'The change could not be saved.')); return false }
     finally { setSaving(false) }
   }, [dispatch, refresh])
   const signOutAdmin = useCallback(async () => {
