@@ -4,6 +4,13 @@
 
 .brand-light { color: #879189; font-weight: 400; }
 
+.primary-button, .secondary-button { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 18px; border: 1px solid transparent; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 650; text-decoration: none; cursor: pointer; transition: background 150ms ease, transform 150ms ease; }
+.primary-button { background: #246044; color: #fff; }
+.primary-button:hover:not(:disabled) { background: #194c35; transform: translateY(-1px); }
+.secondary-button { border-color: #dce5dd; background: #fff; color: #40564a; }
+.secondary-button:hover:not(:disabled) { background: #f6f7f4; }
+.primary-button:disabled, .secondary-button:disabled { opacity: .6; cursor: not-allowed; }
+
 .form-kicker { margin: 0 0 10px; color: #9a806b; text-transform: uppercase; letter-spacing: 0.13em; font-size: 9px; font-weight: 700; }
 
 .loading-screen { min-height: 100svh; display: flex; align-items: center; justify-content: center; gap: 12px; color: #829087; background: #faf9f5; font-size: 12px; }
