@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { adminService } from '../admin/adminService'
 import { clearOAuthReturnPath, takeOAuthReturnPath } from './oauth'
+import { getRecoveryChallenge } from '../support/supportService'
 
 export default function OAuthCallbackPage() {
   const navigate = useNavigate()
@@ -36,7 +37,7 @@ export default function OAuthCallbackPage() {
           navigate('/auth', { replace: true, state: { authNotice: 'No user found.' } })
           return
         }
-        if (window.localStorage.getItem('career-os-recovery-challenge')) {
+        if (getRecoveryChallenge()) {
           clearOAuthReturnPath()
           navigate('/account-recovery', { replace: true })
         } else {

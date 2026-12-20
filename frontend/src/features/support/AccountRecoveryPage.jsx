@@ -2,15 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Brand from '../../components/Brand'
 import { supabase } from '../../supabaseClient'
-import { completeRecovery, startRecovery } from './supportService'
+import { completeRecovery, getRecoveryChallenge, recoveryStorageKey, saveRecoveryChallenge, startRecovery } from './supportService'
 import './support.css'
-
-const recoveryKey = 'career-os-recovery-challenge'
 
 export default function AccountRecoveryPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
-  const [challenge, setChallenge] = useState(() => window.localStorage.getItem(recoveryKey) || '')
+  const [challenge, setChallenge] = useState(getRecoveryChallenge)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -20,7 +18,7 @@ export default function AccountRecoveryPage() {
     try {
       if (!supabase) throw new Error('Sign-in is unavailable right now.')
       const result = await startRecovery(email)
-      window.localStorage.setItem(recoveryKey, result.challenge_id)
+      saveRecoveryChallenge(result.challenge_id)
       setChallenge(result.challenge_id)
       const { error: authError } = await supabase.auth.signInWithOtp({
         email,
@@ -38,7 +36,7 @@ export default function AccountRecoveryPage() {
       if (!supabase) throw new Error('Sign-in is unavailable right now.')
       if (!email) throw new Error('Enter your registered email first.')
       const result = await startRecovery(email)
-      window.localStorage.setItem(recoveryKey, result.challenge_id)
+      saveRecoveryChallenge(result.challenge_id)
       setChallenge(result.challenge_id)
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback`, queryParams: { prompt: 'select_account' } },
@@ -53,7 +51,7 @@ export default function AccountRecoveryPage() {
       const { data, error: sessionError } = await supabase.auth.getSession()
       if (sessionError || !data.session?.access_token) throw new Error('Open the fresh sign-in link from your email first.')
       await completeRecovery(data.session.access_token, challenge)
-      window.localStorage.removeItem(recoveryKey)
+      window.localStorage.removeItem(recoveryStorageKey)
       navigate('/applications', { replace: true })
     } catch (problem) { setError(problem.message) }
     finally { setBusy(false) }
@@ -70,11 +68,12 @@ export default function AccountRecoveryPage() {
         <button className="primary-button" disabled={busy}>{busy ? 'Please wait…' : 'Send email recovery link'}</button>
       </form>
       <button className="secondary-button" type="button" disabled={busy || !email} onClick={requestGoogle}>Recover with Google</button>
-      {challenge && <div className="support-form">
+      <div className="support-form">
         <label htmlFor="recovery-id">Recovery request ID</label>
-        <input id="recovery-id" value={challenge} onChange={(event) => { setChallenge(event.target.value); window.localStorage.setItem(recoveryKey, event.target.value) }} />
-        <button className="primary-button" type="button" disabled={busy} onClick={finish}>I signed in again — unlock account</button>
-      </div>}
+        <input id="recovery-id" value={challenge} onChange={(event) => { setChallenge(event.target.value); saveRecoveryChallenge(event.target.value) }} placeholder="Paste the ID if you opened the email on another device" />
+        <button className="primary-button" type="button" disabled={busy || !challenge} onClick={finish}>I signed in again — unlock account</button>
+      </div>
+      <button className="secondary-button" type="button" onClick={() => { window.localStorage.removeItem(recoveryStorageKey); navigate('/auth') }}>Cancel recovery</button>
       {notice && <p role="status">{notice}</p>}
       {error && <p className="error-message" role="alert">{error}</p>}
     </section>

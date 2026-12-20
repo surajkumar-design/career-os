@@ -1,4 +1,18 @@
 const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
+export const recoveryStorageKey = 'career-os-recovery-challenge'
+
+export function getRecoveryChallenge() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(recoveryStorageKey) || 'null')
+    if (saved?.id && saved.expires > Date.now()) return saved.id
+  } catch { /* Expired or older recovery state is discarded. */ }
+  window.localStorage.removeItem(recoveryStorageKey)
+  return ''
+}
+
+export function saveRecoveryChallenge(id) {
+  window.localStorage.setItem(recoveryStorageKey, JSON.stringify({ id, expires: Date.now() + 20 * 60 * 1000 }))
+}
 
 async function jsonRequest(path, { method = 'GET', body, token, ticketToken } = {}) {
   const response = await fetch(`${apiUrl}${path}`, {
