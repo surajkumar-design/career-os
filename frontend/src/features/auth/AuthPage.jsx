@@ -99,6 +99,7 @@ export default function AuthPage({ auth }) {
               </button>
             </div>
           )}
+          <p className="auth-support-link">Trouble accessing your account? <Link to="/support">Contact support</Link></p>
           <p className="privacy-note"><span aria-hidden="true">⌑</span> Your information stays private and secure.</p>
         </div>
       </section>

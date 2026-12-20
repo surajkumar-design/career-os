@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
 import { useMatch } from './useMatch'
 import ReadabilityReport from './ReadabilityReport'
+import { useFeatureAvailability } from '../../lib/useFeatureAvailability'
 import './match.css'
 
 function MatchReport({ report }) {
@@ -47,6 +48,10 @@ function MatchReport({ report }) {
 
 export default function MatchView({ application }) {
   const match = useMatch(application.id)
+  const unavailable = useFeatureAvailability()
+  const uploadUnavailable = unavailable('resume_uploads')
+  const matchUnavailable = unavailable('resume_match')
+  const readabilityUnavailable = unavailable('resume_readability')
 
   useEffect(() => {
     if (!match.dirty) return undefined
@@ -65,7 +70,7 @@ export default function MatchView({ application }) {
   const handleUpload = (event) => {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file || disabled) return
+    if (!file || disabled || uploadUnavailable) return
     if (match.resumeText.trim() && !window.confirm('Replace the current resume text with text from this file?')) return
     match.upload(file)
   }
@@ -85,11 +90,13 @@ export default function MatchView({ application }) {
         <section className="match-input-panel" aria-labelledby="match-input-title">
           <h2 id="match-input-title">Compare the texts</h2>
           <p>Paste the job description and upload a resume or enter its text. The API extracts uploaded text for review. Save stores the texts and report in Supabase.</p>
-          <form onSubmit={(event) => { event.preventDefault(); if (ready && !disabled) match.analyze() }}>
+          <form onSubmit={(event) => { event.preventDefault(); if (ready && !disabled && !matchUnavailable) match.analyze() }}>
             <div className="resume-upload">
               <label htmlFor="resume-file">Upload resume</label>
-              <input id="resume-file" type="file" accept=".pdf,.docx" onChange={handleUpload} disabled={disabled} aria-describedby="resume-file-help" />
+              <input id="resume-file" type="file" accept=".pdf,.docx" onChange={handleUpload} disabled={disabled || uploadUnavailable} aria-describedby="resume-file-help" />
               <span id="resume-file-help">PDF or DOCX, up to 5 MB. Scanned PDFs need OCR first. The original file is not saved.</span>
+              {uploadUnavailable && <span className="feature-message" role="status">This feature is temporarily unavailable.</span>}
+              {match.errorTarget === 'upload' && match.error && <span className="feature-message is-error" role="alert">{match.error}</span>}
               {match.busy === 'uploading' && <span role="status">Extracting resume text…</span>}
             </div>
             <div className="match-fields">
@@ -101,13 +108,17 @@ export default function MatchView({ application }) {
               </label>
             </div>
             <div className="match-actions">
-              <button className="primary-button" type="submit" disabled={disabled || !ready}>{match.busy === 'analyzing' ? 'Analyzing…' : 'Analyze match'}</button>
-              <button className="secondary-button" type="button" onClick={match.checkReadability} disabled={disabled || match.resumeText.trim().length < 20}>{match.busy === 'readability' ? 'Checking…' : 'Check resume readability'}</button>
+              <div className="feature-action"><button className="primary-button" type="submit" disabled={disabled || !ready || matchUnavailable}>{match.busy === 'analyzing' ? 'Analyzing…' : 'Analyze match'}</button>
+                {matchUnavailable && <span className="feature-message" role="status">This feature is temporarily unavailable.</span>}
+                {match.errorTarget === 'analyze' && match.error && <span className="feature-message is-error" role="alert">{match.error}</span>}</div>
+              <div className="feature-action"><button className="secondary-button" type="button" onClick={match.checkReadability} disabled={disabled || readabilityUnavailable || match.resumeText.trim().length < 20}>{match.busy === 'readability' ? 'Checking…' : 'Check resume readability'}</button>
+                {readabilityUnavailable && <span className="feature-message" role="status">This feature is temporarily unavailable.</span>}
+                {match.errorTarget === 'readability' && match.error && <span className="feature-message is-error" role="alert">{match.error}</span>}</div>
               {match.report && <button className="secondary-button" type="button" onClick={match.save} disabled={disabled || !match.dirty}>{match.busy === 'saving' ? 'Saving…' : 'Save match'}</button>}
             </div>
           </form>
           {match.loading && <p role="status">Loading saved match…</p>}
-          {match.error && <p className="error-message" role="alert">{match.error}</p>}
+          {match.errorTarget === 'general' && match.error && <p className="error-message" role="alert">{match.error}</p>}
           {match.notice && <p className="notice" role="status">{match.notice}</p>}
         </section>
         {match.readabilityReport && <ReadabilityReport report={match.readabilityReport} />}

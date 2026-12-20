@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
 import { useMockInterview } from './useMockInterview'
+import { useFeatureAvailability } from '../../lib/useFeatureAvailability'
 import './interview.css'
 
 export default function MockInterviewView({ application }) {
   const interview = useMockInterview(application)
+  const featureUnavailable = useFeatureAvailability()
+  const unavailable = featureUnavailable('mock_interviews')
   const [draft, setDraft] = useState('')
 
   useEffect(() => {
@@ -57,9 +60,11 @@ export default function MockInterviewView({ application }) {
               placeholder="Paste the role description to tailor questions to this opportunity…"
             />
             <p className="interview-privacy">The role details, optional job description, and your answers are sent to OpenAI to generate the practice session. The transcript is kept in this browser session and isn’t saved to your application.</p>
-            <button className="primary-button" type="button" onClick={interview.start} disabled={interview.busy}>
+            <button className="primary-button" type="button" onClick={interview.start} disabled={interview.busy || unavailable}>
               {interview.busy ? 'Starting…' : 'Start interview'}
             </button>
+            {unavailable && <p className="feature-message" role="status">This feature is temporarily unavailable.</p>}
+            {interview.error && <p className="error-message interview-error" role="alert">{interview.error}</p>}
           </section>
         ) : (
           <section className="interview-panel interview-session" aria-labelledby="interview-session-title">
@@ -87,13 +92,14 @@ export default function MockInterviewView({ application }) {
                 <textarea id="interview-answer" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} required disabled={interview.busy} placeholder="Take a moment to structure your answer…" />
                 <div className="interview-form-footer">
                   <span>{draft.length} / 4,000 characters</span>
-                  <button className="primary-button" type="submit" disabled={interview.busy || !draft.trim()}>{interview.busy ? 'Getting feedback…' : 'Send answer'}</button>
+                  <button className="primary-button" type="submit" disabled={interview.busy || unavailable || !draft.trim()}>{interview.busy ? 'Getting feedback…' : 'Send answer'}</button>
                 </div>
+                {unavailable && <p className="feature-message" role="status">This feature is temporarily unavailable.</p>}
+                {interview.error && <p className="error-message interview-error" role="alert">{interview.error}</p>}
               </form>
             )}
           </section>
         )}
-        {interview.error && <p className="error-message interview-error" role="alert">{interview.error}</p>}
       </div>
     </main>
   )

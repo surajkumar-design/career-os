@@ -12,4 +12,7 @@
 
 .dashboard-empty .loading-mark { margin-bottom: 9px; animation: settle 1.3s ease-in-out infinite alternate; }
 
+.account-restricted{max-width:470px;padding:32px;text-align:center}.account-restricted h1{font:500 34px Georgia,serif;color:#243c30}.account-restricted p{font-size:14px;line-height:1.6}.account-restricted .primary-button{display:inline-block;margin:12px 8px;text-decoration:none}.account-restricted .secondary-button{margin:12px 8px}
+.feature-message{color:#9b593d;font-size:12px;line-height:1.45}.feature-message.is-error{color:#b44836}
+
 .modal-heading .form-kicker { margin-bottom: 7px; }

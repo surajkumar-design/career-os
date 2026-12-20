@@ -65,6 +65,7 @@ export default function ApplicationsPage({ user, auth }) {
         <Brand />
         <div className="dashboard-account">
           <span className="dashboard-user-email">{user.email}</span>
+          <Link className="text-button" to="/support">Support</Link>
           <button className="text-button" type="button" onClick={auth.signOut} disabled={auth.busy}>{auth.busy ? 'Signing out…' : 'Sign out'}</button>
         </div>
       </header>

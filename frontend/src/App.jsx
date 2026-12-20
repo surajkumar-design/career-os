@@ -17,6 +17,7 @@ const AdminLoginPage = lazy(() => import('./features/admin/AdminLoginPage'))
 const MatchView = lazy(() => import('./features/match/MatchView'))
 const PreparationView = lazy(() => import('./features/applications/PreparationView'))
 const MockInterviewView = lazy(() => import('./features/interviews/MockInterviewView'))
+const SupportPage = lazy(() => import('./features/support/SupportPage'))
 
 function RouteLoading() {
   return <main className="loading-screen"><span className="loading-mark">C</span><span>Loading Career OS…</span></main>
@@ -28,15 +29,18 @@ function ProtectedRoute() {
   const location = useLocation()
   const navigate = useNavigate()
   const userId = user?.id
-  const [role, setRole] = useState({ userId: null, status: 'checking' })
+  const [role, setRole] = useState({ userId: null, status: 'checking', accountState: 'active' })
 
   useEffect(() => {
     let active = true
     if (!userId) {
       return () => { active = false }
     }
-    adminService.isAdminUser(userId)
-      .then((isAdmin) => { if (active) setRole({ userId, status: isAdmin ? 'admin' : 'user' }) })
+    Promise.all([adminService.isAdminUser(userId), import('./supabaseClient').then(({ supabase }) => supabase.rpc('my_account_state'))])
+      .then(([isAdmin, account]) => {
+        if (account.error) throw account.error
+        if (active) setRole({ userId, status: isAdmin ? 'admin' : 'user', accountState: account.data || 'active' })
+      })
       .catch(() => { if (active) setRole({ userId, status: 'error' }) })
     return () => { active = false }
   }, [userId])
@@ -51,6 +55,14 @@ function ProtectedRoute() {
     return <main className="loading-screen"><div><h1>No user found</h1><p>This account is reserved for the admin portal.</p><button className="primary-button" type="button" onClick={() => auth.signOut().then(() => navigate('/auth', { replace: true, state: { authNotice: 'No user found' } }))}>Return to user sign in</button></div></main>
   }
   if (roleStatus === 'error') return <main className="loading-screen"><div role="alert">Could not verify account access with the API. Check the backend connection and admin configuration, then refresh.</div></main>
+  if (role.accountState === 'locked' || role.accountState === 'banned') {
+    return <main className="loading-screen"><div className="account-restricted" role="alert">
+      <h1>Account {role.accountState}</h1>
+      <p>{role.accountState === 'locked' ? 'Access is temporarily paused while this account is reviewed.' : 'This account cannot use Career OS. You can ask us to review the decision.'}</p>
+      <Link className="primary-button" to="/support">Contact support</Link>
+      <button className="secondary-button" type="button" onClick={() => auth.signOut()}>Sign out</button>
+    </div></main>
+  }
   return <Outlet />
 }
 
@@ -178,6 +190,7 @@ export default function App() {
         <Route path="/auth/callback" element={<OAuthCallbackPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
         <Route path="/reset-password" element={<PasswordResetRoute />} />
+        <Route path="/support" element={<SupportPage user={user} />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/admin" element={<AdminProtectedRoute />} />
         <Route element={<ProtectedRoute />}>

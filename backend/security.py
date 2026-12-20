@@ -12,9 +12,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 if __package__:
-    from .admin_service import is_admin, runtime_controls
+    from .admin_service import account_state, is_admin, log_security_event, runtime_controls
 else:
-    from admin_service import is_admin, runtime_controls
+    from admin_service import account_state, is_admin, log_security_event, runtime_controls
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -71,12 +71,16 @@ async def require_authenticated_user(
 async def require_admin(user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)]) -> AuthenticatedUser:
     """Require a valid Supabase user explicitly listed in the server-only admin table."""
     if not await is_admin(user.id):
+        await log_security_event(user.id, "admin_access_denied", "admin")
         raise HTTPException(status_code=403, detail="Admin access is required.")
     return user
 
 
 def require_product_access(feature: str):
     async def dependency(user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)]) -> AuthenticatedUser:
+        state = await account_state(user.id)
+        if state != "active":
+            raise HTTPException(status_code=423, detail=f"Your account is {state}. Contact support for help.")
         flags, settings = await runtime_controls()
         if settings.get("maintenance_mode") is True:
             raise HTTPException(status_code=503, detail="Career OS is temporarily under maintenance. Please try again soon.")
@@ -91,6 +95,8 @@ _INTERVIEW_REQUEST_LIMIT = 12
 _INTERVIEW_WINDOW_SECONDS = 10 * 60
 _interview_requests: dict[str, deque[float]] = defaultdict(deque)
 _interview_requests_lock = Lock()
+_support_requests: dict[str, deque[float]] = defaultdict(deque)
+_support_requests_lock = Lock()
 
 
 def enforce_interview_rate_limit(user_id: str, limit: int = _INTERVIEW_REQUEST_LIMIT) -> None:
@@ -113,4 +119,16 @@ def enforce_interview_rate_limit(user_id: str, limit: int = _INTERVIEW_REQUEST_L
                 headers={"Retry-After": str(retry_after)},
             )
 
+        timestamps.append(now)
+
+
+def enforce_support_rate_limit(email: str) -> None:
+    """Limit repeated public support submissions for the same contact address."""
+    now = monotonic()
+    with _support_requests_lock:
+        timestamps = _support_requests[email]
+        while timestamps and now - timestamps[0] >= 3600:
+            timestamps.popleft()
+        if len(timestamps) >= 3:
+            raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
         timestamps.append(now)

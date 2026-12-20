@@ -35,9 +35,8 @@ export async function analyzeMatch({ resumeText, jobDescription }) {
     throw new Error('Could not reach the Career OS API. Check that FastAPI is running and its URL is configured.')
   }
   if (!response.ok) {
-    throw new Error(response.status === 422
-      ? 'Enter at least 20 characters in both fields.'
-      : 'The analysis request failed. Please try again.')
+    const data = await response.json().catch(() => null)
+    throw new Error(typeof data?.detail === 'string' ? data.detail : 'The analysis request failed. Please try again.')
   }
   return response.json()
 }

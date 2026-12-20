@@ -55,6 +55,25 @@ async def is_admin(user_id: str) -> bool:
     return bool(rows)
 
 
+async def account_state(user_id: str) -> str:
+    rows = await table_rows("account_restrictions", params={
+        "select": "state", "user_id": f"eq.{user_id}", "limit": "1",
+    })
+    return rows[0]["state"] if rows else "active"
+
+
+async def log_security_event(user_id: str, event_type: str, feature: str = "",
+                             details: dict[str, Any] | None = None) -> None:
+    """Record a server-observed event without blocking the user's request if logging fails."""
+    try:
+        await request_admin("POST", "/rest/v1/security_events", body={
+            "user_id": user_id, "event_type": event_type,
+            "feature": feature, "details": details or {},
+        }, prefer="return=minimal")
+    except HTTPException:
+        pass
+
+
 async def audit(actor_id: str, action: str, target_type: str = "", target_id: str = "", details: dict[str, Any] | None = None) -> None:
     await request_admin("POST", "/rest/v1/admin_audit_logs", body={
         "actor_user_id": actor_id, "action": action, "target_type": target_type,

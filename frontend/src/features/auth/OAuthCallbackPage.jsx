@@ -13,7 +13,10 @@ export default function OAuthCallbackPage() {
       const fragment = new URLSearchParams(window.location.hash.slice(1))
       if (query.has('error') || fragment.has('error')) {
         clearOAuthReturnPath()
-        navigate('/auth', { replace: true, state: { authNotice: 'Google sign-in was cancelled or could not be completed. Please try again.' } })
+        const restricted = query.get('error_code') === 'user_banned' || fragment.get('error_code') === 'user_banned'
+        navigate('/auth', { replace: true, state: { authNotice: restricted
+          ? 'This account cannot sign in right now. Contact support to request a review.'
+          : 'Google sign-in was cancelled or could not be completed. Please try again.' } })
         return
       }
 
@@ -34,11 +37,13 @@ export default function OAuthCallbackPage() {
           return
         }
         navigate(takeOAuthReturnPath(), { replace: true })
-      } catch {
+      } catch (error) {
         if (active) {
           clearOAuthReturnPath()
           if (supabase) await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
-          navigate('/auth', { replace: true, state: { authNotice: 'Could not complete Google sign-in. Please try again.' } })
+          navigate('/auth', { replace: true, state: { authNotice: error?.code === 'user_banned'
+            ? 'This account cannot sign in right now. Contact support to request a review.'
+            : 'Could not complete Google sign-in. Please try again.' } })
         }
       }
     }

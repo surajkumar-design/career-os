@@ -1,8 +1,10 @@
 import os
+import re
 from pathlib import Path
 from datetime import datetime, timezone
 from time import perf_counter
 from typing import Literal
+from uuid import UUID
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
@@ -14,15 +16,15 @@ if __package__:
     from .interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn
     from .resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from .resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
-    from .security import AuthenticatedUser, enforce_interview_rate_limit, require_authenticated_user, require_admin, require_product_access
-    from .admin_service import audit, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
+    from .security import AuthenticatedUser, enforce_interview_rate_limit, enforce_support_rate_limit, require_authenticated_user, require_admin, require_product_access
+    from .admin_service import audit, is_admin, log_security_event, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
 else:
     from matching import MatchReport, MatchRequest, analyze_match
     from interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn
     from resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
-    from security import AuthenticatedUser, enforce_interview_rate_limit, require_authenticated_user, require_admin, require_product_access
-    from admin_service import audit, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
+    from security import AuthenticatedUser, enforce_interview_rate_limit, enforce_support_rate_limit, require_authenticated_user, require_admin, require_product_access
+    from admin_service import audit, is_admin, log_security_event, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
 
 
 load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
@@ -58,14 +60,16 @@ def analyze(
 
 
 @app.post("/api/resumes/extract")
-def extract_resume_text(
+async def extract_resume_text(
     file: UploadFile = File(...),
-    _user: AuthenticatedUser = Depends(require_product_access("resume_uploads")),
+    user: AuthenticatedUser = Depends(require_product_access("resume_uploads")),
 ):
     try:
         data = file.file.read(MAX_FILE_BYTES + 1)
         return {"text": extract_resume(file.filename or "", data)}
     except ResumeExtractionError as error:
+        # An invalid file is only a review signal, never proof of malicious intent.
+        await log_security_event(user.id, "upload_rejected", "resume_uploads", {"reason": str(error)})
         raise HTTPException(status_code=422, detail=str(error)) from error
     finally:
         file.file.close()
@@ -86,7 +90,12 @@ async def interview_turn(
 ) -> InterviewTurnResponse:
     _, settings = await runtime_controls()
     limit = settings.get("interview_requests_per_10_minutes", 12)
-    enforce_interview_rate_limit(user.id, limit if isinstance(limit, int) else 12)
+    try:
+        enforce_interview_rate_limit(user.id, limit if isinstance(limit, int) else 12)
+    except HTTPException as error:
+        if error.status_code == 429:
+            await log_security_event(user.id, "rate_limit_reached", "mock_interviews")
+        raise
     started = perf_counter()
     try:
         response = await generate_interview_turn(request)
@@ -113,6 +122,22 @@ class SupportUpdate(BaseModel):
     admin_notes: str | None = Field(default=None, max_length=5000)
 
 
+class SupportCreate(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    category: Literal["account_access", "appeal", "general"]
+    subject: str = Field(min_length=5, max_length=160)
+    message: str = Field(min_length=20, max_length=4000)
+    website: str = Field(default="", max_length=200)
+
+
+class RestrictionUpdate(BaseModel):
+    state: Literal["active", "locked", "banned"]
+    reason: str = Field(min_length=10, max_length=1000)
+    evidence_note: str = Field(default="", max_length=3000)
+    evidence_type: Literal["security_event", "ai_usage"] | None = None
+    evidence_id: UUID | None = None
+
+
 class EnabledUpdate(BaseModel):
     enabled: bool
 
@@ -120,6 +145,42 @@ class EnabledUpdate(BaseModel):
 class ServiceSettingUpdate(BaseModel):
     maintenance_mode: bool | None = None
     interview_requests_per_10_minutes: int | None = Field(default=None, ge=1, le=120)
+
+
+def _auth_ban_active(user: dict) -> bool:
+    try:
+        until = datetime.fromisoformat(str(user.get("banned_until") or "").replace("Z", "+00:00"))
+        return until > datetime.now(timezone.utc)
+    except (TypeError, ValueError):
+        return False
+
+
+@app.get("/api/features/status")
+async def feature_status():
+    flags, settings = await runtime_controls()
+    return {"features": flags, "maintenance": settings.get("maintenance_mode") is True}
+
+
+@app.post("/api/support-requests", status_code=201)
+async def create_support_request(body: SupportCreate):
+    # This intake remains available when an account cannot sign in.
+    if body.website:
+        return {"ok": True}
+    email = body.email.strip().lower()
+    subject = body.subject.strip()
+    message = body.message.strip()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    if len(subject) < 5 or len(message) < 20:
+        raise HTTPException(status_code=422, detail="Add a subject and describe the issue in at least 20 characters.")
+    enforce_support_rate_limit(email)
+    await request_admin("POST", "/rest/v1/support_requests", body={
+        "contact_email": email,
+        "category": body.category,
+        "subject": subject,
+        "message": message,
+    }, prefer="return=minimal")
+    return {"ok": True}
 
 
 @app.get("/api/admin/me")
@@ -142,18 +203,110 @@ async def admin_users(page: int = 1, per_page: int = 25, search: str = "",
     if search.strip():
         term = search.strip().casefold()
         users = [item for item in users if term in str(item.get("email", "")).casefold() or term in str(item.get("id", "")).casefold()]
+    user_ids = [item["id"] for item in users if item.get("id")]
+    restrictions = await table_rows("account_restrictions", params={
+        "select": "user_id,state", "user_id": f"in.({','.join(user_ids)})",
+    }) if user_ids else []
+    states = {row["user_id"]: row["state"] for row in restrictions}
     return {"users": [{"id": u.get("id"), "email": u.get("email"), "created_at": u.get("created_at"),
                        "last_sign_in_at": u.get("last_sign_in_at"), "banned_until": u.get("banned_until"),
-                       "email_confirmed_at": u.get("email_confirmed_at")} for u in users], "page": page, "per_page": per_page}
+                       "email_confirmed_at": u.get("email_confirmed_at"),
+                       "state": states.get(u.get("id"), "banned" if _auth_ban_active(u) else "active")} for u in users], "page": page, "per_page": per_page}
 
 
-@app.patch("/api/admin/users/{target_id}/ban")
-async def admin_set_ban(target_id: str, body: EnabledUpdate, admin: AuthenticatedUser = Depends(require_admin)):
-    if target_id == admin.id:
-        raise HTTPException(status_code=400, detail="You cannot ban your own account.")
-    await request_admin("PUT", f"/auth/v1/admin/users/{target_id}", body={"ban_duration": "876000h" if body.enabled else "none"})
-    await audit(admin.id, "user_banned" if body.enabled else "user_unbanned", "user", target_id)
-    return {"ok": True}
+@app.get("/api/admin/users/{target_id}/review")
+async def admin_user_review(target_id: UUID, _admin: AuthenticatedUser = Depends(require_admin)):
+    user_id = str(target_id)
+    user = await request_admin("GET", f"/auth/v1/admin/users/{user_id}")
+    if isinstance(user, dict) and isinstance(user.get("user"), dict):
+        user = user["user"]
+    if not isinstance(user, dict) or not user.get("id"):
+        raise HTTPException(status_code=404, detail="User not found.")
+    restrictions = await table_rows("account_restrictions", params={"select": "*", "user_id": f"eq.{user_id}", "limit": "1"})
+    events = await table_rows("security_events", params={"select": "*", "user_id": f"eq.{user_id}", "order": "created_at.desc", "limit": "50"})
+    usage = await table_rows("ai_usage_events", params={"select": "*", "user_id": f"eq.{user_id}", "order": "created_at.desc", "limit": "50"})
+    history = await table_rows("account_action_history", params={"select": "*", "user_id": f"eq.{user_id}", "order": "created_at.desc", "limit": "50"})
+    support = await table_rows("support_requests", params={"select": "*", "user_id": f"eq.{user_id}", "order": "created_at.desc", "limit": "50"})
+    if user.get("email"):
+        by_email = await table_rows("support_requests", params={"select": "*", "contact_email": f"eq.{user['email'].lower()}", "order": "created_at.desc", "limit": "50"})
+        support = list({row["id"]: row for row in support + by_email}.values())
+        support.sort(key=lambda row: row["created_at"], reverse=True)
+    return {"user": {"id": user_id, "email": user.get("email")},
+            "state": restrictions[0]["state"] if restrictions else ("banned" if _auth_ban_active(user) else "active"),
+            "restriction": restrictions[0] if restrictions else None,
+            "security_events": events, "ai_usage": usage, "support_requests": support,
+            "history": history}
+
+
+@app.patch("/api/admin/users/{target_id}/restriction")
+async def admin_set_restriction(target_id: UUID, body: RestrictionUpdate,
+                                admin: AuthenticatedUser = Depends(require_admin)):
+    user_id = str(target_id)
+    if user_id == admin.id:
+        raise HTTPException(status_code=400, detail="You cannot restrict your own account.")
+    if await is_admin(user_id):
+        raise HTTPException(status_code=400, detail="Administrator accounts cannot be restricted here.")
+    user = await request_admin("GET", f"/auth/v1/admin/users/{user_id}")
+    if isinstance(user, dict) and isinstance(user.get("user"), dict):
+        user = user["user"]
+    if not isinstance(user, dict) or not user.get("id"):
+        raise HTTPException(status_code=404, detail="User not found.")
+    rows = await table_rows("account_restrictions", params={"select": "state,reason", "user_id": f"eq.{user_id}", "limit": "1"})
+    previous_state = rows[0]["state"] if rows else ("banned" if _auth_ban_active(user) else "active")
+    if body.state == previous_state:
+        raise HTTPException(status_code=409, detail="This account already has that state.")
+    if previous_state == "banned" and body.state == "locked":
+        raise HTTPException(status_code=409, detail="Unban the account before locking it.")
+    if body.state == "banned" and (not body.evidence_type or not body.evidence_id or len(body.evidence_note.strip()) < 10):
+        raise HTTPException(status_code=422, detail="A ban requires a linked evidence record and an explanation.")
+    if body.evidence_type or body.evidence_id:
+        if not body.evidence_type or not body.evidence_id:
+            raise HTTPException(status_code=422, detail="Choose a complete evidence record.")
+        table = {"security_event": "security_events", "ai_usage": "ai_usage_events"}[body.evidence_type]
+        evidence = await table_rows(table, params={"select": "id,user_id", "id": f"eq.{body.evidence_id}", "limit": "1"})
+        linked = evidence and evidence[0].get("user_id") == user_id
+        if not linked:
+            raise HTTPException(status_code=422, detail="That evidence record does not belong to this account.")
+    action = ("unban" if previous_state == "banned" else "unlock") if body.state == "active" else ("ban" if body.state == "banned" else "lock")
+    await request_admin("PUT", f"/auth/v1/admin/users/{user_id}", body={
+        "ban_duration": "none" if body.state == "active" else "876000h",
+    })
+    try:
+        if body.state == "active":
+            await request_admin("DELETE", "/rest/v1/account_restrictions", params={"user_id": f"eq.{user_id}"})
+        else:
+            await request_admin("POST", "/rest/v1/account_restrictions", body={
+                "user_id": user_id, "state": body.state, "reason": body.reason.strip(),
+                "updated_by": admin.id, "updated_at": datetime.now(timezone.utc).isoformat(),
+            }, prefer="resolution=merge-duplicates,return=minimal")
+        await request_admin("POST", "/rest/v1/account_action_history", body={
+            "user_id": user_id, "actor_user_id": admin.id, "action": action,
+            "reason": body.reason.strip(), "evidence_note": body.evidence_note.strip(),
+            "evidence_type": body.evidence_type, "evidence_id": str(body.evidence_id) if body.evidence_id else None,
+        }, prefer="return=minimal")
+    except HTTPException:
+        # Restore Auth and application access if recording the decision failed.
+        await request_admin("PUT", f"/auth/v1/admin/users/{user_id}", body={
+            "ban_duration": "none" if previous_state == "active" else "876000h",
+        })
+        if previous_state == "active":
+            await request_admin("DELETE", "/rest/v1/account_restrictions", params={"user_id": f"eq.{user_id}"})
+        else:
+            await request_admin("POST", "/rest/v1/account_restrictions", body={
+                "user_id": user_id, "state": previous_state,
+                "reason": rows[0].get("reason", "Restored after failed action") if rows else "Restored after failed action",
+                "updated_by": admin.id,
+            }, prefer="resolution=merge-duplicates,return=minimal")
+        raise
+    try:
+        await audit(admin.id, f"user_{action}", "user", user_id, {
+            "reason": body.reason.strip(), "evidence_type": body.evidence_type,
+            "evidence_id": str(body.evidence_id) if body.evidence_id else None,
+        })
+    except HTTPException:
+        # The dedicated account history above is the required decision record.
+        pass
+    return {"ok": True, "state": body.state}
 
 
 @app.get("/api/admin/support-requests")

@@ -9,6 +9,7 @@ export function useMatch(applicationId) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [errorTarget, setErrorTarget] = useState('')
   const [notice, setNotice] = useState('')
   const [dirty, setDirty] = useState(false)
 
@@ -20,7 +21,7 @@ export function useMatch(applicationId) {
       setJobDescription(saved.job_description ?? '')
       setReport(saved.match_report?.version === 1 ? saved.match_report : null)
     }).catch((loadError) => {
-      if (active) setError(loadError.message)
+      if (active) { setError(loadError.message); setErrorTarget('general') }
     }).finally(() => {
       if (active) setLoading(false)
     })
@@ -34,6 +35,7 @@ export function useMatch(applicationId) {
     setDirty(true)
     setNotice('')
     setError('')
+    setErrorTarget('')
   }
 
   const analyze = async () => {
@@ -45,6 +47,7 @@ export function useMatch(applicationId) {
       setDirty(true)
     } catch (analysisError) {
       setError(analysisError.message)
+      setErrorTarget('analyze')
     } finally {
       setBusy('')
     }
@@ -63,6 +66,7 @@ export function useMatch(applicationId) {
       setNotice('Resume text extracted. Review it before analyzing.')
     } catch (uploadError) {
       setError(uploadError.message)
+      setErrorTarget('upload')
     } finally {
       setBusy('')
     }
@@ -76,6 +80,7 @@ export function useMatch(applicationId) {
       setReadabilityReport(await analyzeReadability(resumeText))
     } catch (readabilityError) {
       setError(readabilityError.message)
+      setErrorTarget('readability')
     } finally {
       setBusy('')
     }
@@ -92,13 +97,14 @@ export function useMatch(applicationId) {
       setNotice('Match saved to this application.')
     } catch (saveError) {
       setError(saveError.message)
+      setErrorTarget('general')
     } finally {
       setBusy('')
     }
   }
 
   return {
-    resumeText, jobDescription, report, readabilityReport, loading, busy, error, notice, dirty,
+    resumeText, jobDescription, report, readabilityReport, loading, busy, error, errorTarget, notice, dirty,
     analyze, checkReadability, save, upload,
     changeResume: (value) => changeText(setResumeText, value),
     changeDescription: (value) => changeText(setJobDescription, value),

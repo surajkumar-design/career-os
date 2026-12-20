@@ -32,6 +32,9 @@ export const authenticate = createAsyncThunk('auth/authenticate', async ({ mode,
   }
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
   if (error) {
+    if (error.code === 'user_banned') {
+      throw new Error('This account cannot sign in right now. Contact support to request a review.')
+    }
     if (error.code === 'invalid_credentials') {
       throw new Error("Invalid login credentials. If you haven't registered yet, choose Create account.")
     }
