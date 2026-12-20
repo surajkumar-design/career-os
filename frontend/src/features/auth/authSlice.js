@@ -1,4 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
+import { clearOAuthReturnPath, saveOAuthReturnPath } from './oauth'
 
 export const initializeAuth = createAsyncThunk(
   'auth/initialize',
@@ -50,6 +51,22 @@ export const authenticate = createAsyncThunk('auth/authenticate', async ({ mode,
     throw new Error('No user found')
   }
   return { user: data.user, notice: 'You’re signed in. Welcome back.' }
+})
+
+export const signInWithGoogle = createAsyncThunk('auth/signInWithGoogle', async (from) => {
+  const { supabase } = await import('../../supabaseClient')
+  if (!supabase) throw new Error('Supabase is not configured.')
+  saveOAuthReturnPath(from)
+  try {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
+    })
+    if (error) throw error
+  } catch (error) {
+    clearOAuthReturnPath()
+    throw error
+  }
 })
 
 export const requestPasswordReset = createAsyncThunk('auth/requestPasswordReset', async (email) => {
@@ -128,6 +145,18 @@ const authSlice = createSlice({
       .addCase(authenticate.rejected, (state, action) => {
         state.busy = false
         state.error = action.error.message || 'Something went wrong. Please try again.'
+      })
+      .addCase(signInWithGoogle.pending, (state) => {
+        state.busy = true
+        state.error = ''
+        state.notice = ''
+      })
+      .addCase(signInWithGoogle.fulfilled, (state) => {
+        state.busy = false
+      })
+      .addCase(signInWithGoogle.rejected, (state, action) => {
+        state.busy = false
+        state.error = action.error.message || 'Could not start Google sign-in. Please try again.'
       })
       .addCase(requestPasswordReset.pending, (state) => {
         state.busy = true

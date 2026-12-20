@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Brand from '../../components/Brand'
+import PasswordVisibilityToggle from '../../components/PasswordVisibilityToggle'
 import { adminService } from './adminService'
 import { adminSupabase } from './adminSupabaseClient'
 import './admin.css'
@@ -9,6 +10,7 @@ export default function AdminLoginPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -29,7 +31,7 @@ export default function AdminLoginPage() {
         await adminSupabase.auth.signOut({ scope: 'local' })
         throw new Error(accessError.message === 'Admin access is required.'
           ? 'This account is not enabled for administrator access.'
-          : accessError.message || 'Could not verify administrator access.')
+          : accessError.message || 'Could not verify administrator access.', { cause: accessError })
       }
       window.sessionStorage.setItem('career-os-admin-access', data.user.id)
       navigate('/admin', { replace: true })
@@ -56,7 +58,10 @@ export default function AdminLoginPage() {
           <label htmlFor="admin-email">Email address</label>
           <input id="admin-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
           <label htmlFor="admin-password">Password</label>
-          <input id="admin-password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+          <div className="admin-password-wrap">
+            <input id="admin-password" type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+            <PasswordVisibilityToggle visible={passwordVisible} onToggle={() => setPasswordVisible((value) => !value)} label="password" />
+          </div>
           <button className="admin-button admin-login-submit" type="submit" disabled={busy}>{busy ? 'Verifying access…' : 'Sign in to admin'}</button>
         </form>
         <Link className="admin-login-back" to="/auth">← Return to Career OS sign in</Link>

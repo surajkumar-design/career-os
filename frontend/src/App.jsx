@@ -8,6 +8,7 @@ import { adminSupabase } from './features/admin/adminSupabaseClient'
 import './styles/shared.css'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage'))
+const OAuthCallbackPage = lazy(() => import('./features/auth/OAuthCallbackPage'))
 const ForgotPasswordPage = lazy(() => import('./features/auth/RecoveryPages').then((module) => ({ default: module.ForgotPasswordPage })))
 const ResetPasswordPage = lazy(() => import('./features/auth/RecoveryPages').then((module) => ({ default: module.ResetPasswordPage })))
 const ApplicationsPage = lazy(() => import('./features/applications/ApplicationsPage'))
@@ -32,10 +33,8 @@ function ProtectedRoute() {
   useEffect(() => {
     let active = true
     if (!userId) {
-      setRole({ userId: null, status: 'checking' })
       return () => { active = false }
     }
-    setRole({ userId, status: 'checking' })
     adminService.isAdminUser(userId)
       .then((isAdmin) => { if (active) setRole({ userId, status: isAdmin ? 'admin' : 'user' }) })
       .catch(() => { if (active) setRole({ userId, status: 'error' }) })
@@ -49,7 +48,7 @@ function ProtectedRoute() {
   if (busy) return <RouteLoading />
   if (roleStatus === 'checking') return <RouteLoading />
   if (roleStatus === 'admin') {
-    return <main className="loading-screen"><div><h1>No user found</h1><p>This account is reserved for the admin portal.</p><button className="primary-button" type="button" onClick={() => auth.signOut().then(() => navigate('/auth', { replace: true, state: { authNotice: 'No user found for the user portal. Use administrator sign-in for this account.' } }))}>Return to user sign in</button></div></main>
+    return <main className="loading-screen"><div><h1>No user found</h1><p>This account is reserved for the admin portal.</p><button className="primary-button" type="button" onClick={() => auth.signOut().then(() => navigate('/auth', { replace: true, state: { authNotice: 'No user found' } }))}>Return to user sign in</button></div></main>
   }
   if (roleStatus === 'error') return <main className="loading-screen"><div role="alert">Could not verify account access with the API. Check the backend connection and admin configuration, then refresh.</div></main>
   return <Outlet />
@@ -57,11 +56,10 @@ function ProtectedRoute() {
 
 function AdminProtectedRoute() {
   const [adminUser, setAdminUser] = useState(null)
-  const [status, setStatus] = useState('checking')
+  const [status, setStatus] = useState(adminSupabase ? 'checking' : 'error')
 
   useEffect(() => {
     if (!adminSupabase) {
-      setStatus('error')
       return undefined
     }
     let active = true
@@ -177,6 +175,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<HomeRoute />} />
         <Route path="/auth" element={<PublicRoute />} />
+        <Route path="/auth/callback" element={<OAuthCallbackPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
         <Route path="/reset-password" element={<PasswordResetRoute />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />

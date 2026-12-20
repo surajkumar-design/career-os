@@ -4,7 +4,7 @@ A personal job-search workspace for tracking applications and comparing resume t
 
 ## Project structure
 
-- `frontend/src/features/auth` contains the Supabase email authentication UI and hook.
+- `frontend/src/features/auth` contains Supabase email and Google sign-in, recovery, and callback handling.
 - `frontend/src/features/applications` contains application forms, views, state, and Supabase operations.
 - `frontend/src/features/match` contains the resume comparison UI, state, and API integration.
 - `frontend/src/app` and `frontend/src/features/*/*Slice.js` contain protected routes and Redux state for authentication and applications.
@@ -32,6 +32,16 @@ A personal job-search workspace for tracking applications and comparing resume t
    ```
 
 The frontend defaults to `http://localhost:8000` for FastAPI. Set `VITE_API_URL` in `frontend/.env.local` to override it. The API allows `http://localhost:5173` and `http://127.0.0.1:5173` by default. For another origin, set `CAREER_OS_ALLOWED_ORIGINS` to a comma-separated list before starting FastAPI.
+
+## Google sign-in
+
+The user sign-in screen supports Google through Supabase Auth. Email/password sign-in and recovery remain available. To activate Google sign-in:
+
+1. In Supabase **Authentication → URL Configuration**, set **Site URL** to the production frontend origin. Add exact redirect URLs for `https://career-os-surajkumar-design.vercel.app/auth/callback`, `http://localhost:5173/auth/callback`, and `http://127.0.0.1:5173/auth/callback`. Add a different production or preview origin only if you use it.
+2. In the [Google Auth Platform](https://console.cloud.google.com/auth/clients), create a Web application OAuth client. Add the frontend origins under **Authorized JavaScript origins** and the Supabase Google provider's callback URL (`https://<project-ref>.supabase.co/auth/v1/callback`) under **Authorized redirect URIs**. Enable Google under Supabase **Authentication → Sign In / Providers** and enter the Google client ID and secret there.
+3. Test Google sign-in from local sign-in and from the production frontend. A successful sign-in returns to the requested application page, or to Applications by default. Cancelled or failed sign-in returns to the sign-in screen with an error message. Admin-only accounts remain blocked from the user portal.
+
+Use the callback URL shown on the Google provider's Supabase dashboard page if it differs from the example. The Google client secret stays in Supabase and must not go into `VITE_` variables or Git. Supabase automatically links identities that share the same email under its [identity-linking rules](https://supabase.com/docs/guides/auth/identities); verify an existing email account still shows its applications after its first Google sign-in. See the [Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [redirect URL](https://supabase.com/docs/guides/auth/redirect-urls) guides for setup details. The sign-in button uses [Google's official G logo](https://developers.google.com/identity/branding-guidelines).
 
 For AI mock interviews, place `OPENAI_API_KEY` in `backend/.env`. The backend loads this file when it starts. You can optionally set `OPENAI_MODEL` there. It defaults to `gpt-6-luna`. Restart FastAPI after changing these settings. Keep this key out of frontend environment files and Git.
 

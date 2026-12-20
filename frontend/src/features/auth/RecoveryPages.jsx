@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Brand from '../../components/Brand'
+import PasswordVisibilityToggle from '../../components/PasswordVisibilityToggle'
 import './auth.css'
 
 function RecoveryLayout({ eyebrow, title, description, children }) {
@@ -75,6 +76,8 @@ export function ResetPasswordPage({ auth, waiting, onInvalidLink }) {
   const navigate = useNavigate()
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false)
   const [localError, setLocalError] = useState('')
 
   useEffect(() => {
@@ -110,14 +113,16 @@ export function ResetPasswordPage({ auth, waiting, onInvalidLink }) {
       ) : (
         <form className="auth-form" onSubmit={handleSubmit}>
           <label htmlFor="new-password">New password</label>
-          <div className="input-wrap">
+          <div className="input-wrap has-password-toggle">
             <span className="input-icon lock-icon" aria-hidden="true">▣</span>
-            <input id="new-password" type="password" autoComplete="new-password" placeholder="At least 6 characters" minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} required />
+            <input id="new-password" type={passwordVisible ? 'text' : 'password'} autoComplete="new-password" placeholder="At least 6 characters" minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} required />
+            <PasswordVisibilityToggle visible={passwordVisible} onToggle={() => setPasswordVisible((value) => !value)} label="new password" />
           </div>
           <label htmlFor="confirm-password">Confirm new password</label>
-          <div className="input-wrap">
+          <div className="input-wrap has-password-toggle">
             <span className="input-icon lock-icon" aria-hidden="true">▣</span>
-            <input id="confirm-password" type="password" autoComplete="new-password" placeholder="Enter the password again" minLength={6} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
+            <input id="confirm-password" type={confirmPasswordVisible ? 'text' : 'password'} autoComplete="new-password" placeholder="Enter the password again" minLength={6} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
+            <PasswordVisibilityToggle visible={confirmPasswordVisible} onToggle={() => setConfirmPasswordVisible((value) => !value)} label="confirmation password" />
           </div>
           {(localError || auth.error) && <p className="error-message" role="alert">{localError || auth.error}</p>}
           <button className="submit-button" type="submit" disabled={auth.busy}>

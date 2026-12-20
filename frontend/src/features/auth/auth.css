@@ -128,6 +128,14 @@
 .submit-button span { font-size: 16px; font-weight: 400; }
 
 .privacy-note { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 24px 0 0; color: #a0a7a1; font-size: 9px; }
+.google-signin { margin-top: 22px; }
+.social-divider { display: flex; align-items: center; gap: 12px; color: #66796d; font-size: 12px; }
+.social-divider::before, .social-divider::after { content: ''; flex: 1; border-top: 1px solid #dce5dd; }
+.google-signin-button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 15px; padding: 0 12px; border: 1px solid #747775; border-radius: 9px; background: #fff; color: #1f1f1f; font-family: 'Google Sans', 'Roboto', Arial, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; }
+.google-signin-button:hover:not(:disabled) { box-shadow: 0 1px 4px rgba(31, 31, 31, .16); }
+.google-signin-button:focus-visible { outline: 3px solid #4285f4; outline-offset: 2px; }
+.google-signin-button:disabled { opacity: .6; cursor: wait; }
+.google-signin-button img { display: block; flex: none; }
 
 .privacy-note span { color: #7e9a85; font-size: 14px; }
 

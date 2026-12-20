@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import Brand from '../../components/Brand'
+import PasswordVisibilityToggle from '../../components/PasswordVisibilityToggle'
 import './auth.css'
 
 export default function AuthPage({ auth }) {
@@ -8,6 +9,7 @@ export default function AuthPage({ auth }) {
   const [mode, setMode] = useState('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const location = useLocation()
   const routeNotice = location.state?.authNotice
 
@@ -19,6 +21,10 @@ export default function AuthPage({ auth }) {
   const handleSubmit = (event) => {
     event.preventDefault()
     auth.authenticate({ mode, email, password })
+  }
+
+  const handleGoogleSignIn = () => {
+    auth.signInWithGoogle(location.state?.from)
   }
 
   return (
@@ -71,9 +77,10 @@ export default function AuthPage({ auth }) {
                   ? <span className="field-hint">At least 6 characters</span>
                   : <Link className="auth-inline-link" to="/forgot-password" state={{ email }}>Forgot password?</Link>}
               </div>
-              <div className="input-wrap">
+              <div className="input-wrap has-password-toggle">
                 <span className="input-icon lock-icon" aria-hidden="true">▣</span>
-                <input id="password" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={mode === 'signup' ? 6 : undefined} required />
+                <input id="password" type={passwordVisible ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={mode === 'signup' ? 6 : undefined} required />
+                <PasswordVisibilityToggle visible={passwordVisible} onToggle={() => setPasswordVisible((value) => !value)} label="password" />
               </div>
               {(auth.notice || routeNotice) && <p className="notice" role="status">{auth.notice || routeNotice}</p>}
               {auth.error && <p className="error-message" role="alert">{auth.error}</p>}
@@ -82,6 +89,15 @@ export default function AuthPage({ auth }) {
                 {!auth.busy && <span aria-hidden="true">→</span>}
               </button>
             </form>
+          )}
+          {supabaseConfigured && (
+            <div className="google-signin">
+              <div className="social-divider"><span>or continue with</span></div>
+              <button className="google-signin-button" type="button" onClick={handleGoogleSignIn} disabled={auth.busy}>
+                <img src="/google-g-logo.png" width="20" height="20" alt="" aria-hidden="true" />
+                <span>Continue with Google</span>
+              </button>
+            </div>
           )}
           <p className="privacy-note"><span aria-hidden="true">⌑</span> Your information stays private and secure.</p>
         </div>
