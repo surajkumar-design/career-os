@@ -51,7 +51,7 @@ The FastAPI analysis, resume extraction, readability, and interview endpoints re
 
 ## Admin console
 
-Run `supabase/migrations/20261217000100_add_admin_console.sql`, `supabase/migrations/20261219000100_allow_own_admin_role_check.sql`, and `supabase/migrations/20261220000100_account_review_and_support.sql` in order in the Supabase SQL Editor. Apply the new account-review migration before deploying its backend and frontend code. In Render, add `SUPABASE_SECRET_KEY` using a Supabase secret key (or legacy service-role key). Keep it only in the backend environment; never prefix it with `VITE_` or add it to frontend environment files. Redeploy or restart the API after saving it.
+Run `supabase/migrations/20261217000100_add_admin_console.sql`, `supabase/migrations/20261219000100_allow_own_admin_role_check.sql`, `supabase/migrations/20261220000100_account_review_and_support.sql`, and `supabase/migrations/20261220000200_account_recovery_and_conversations.sql` in order in the Supabase SQL Editor. Apply the new account-review migration before deploying its backend and frontend code. In Render, add `SUPABASE_SECRET_KEY` using a Supabase secret key (or legacy service-role key). Keep it only in the backend environment; never prefix it with `VITE_` or add it to frontend environment files. Redeploy or restart the API after saving it.
 
 To grant admin access, replace the email and run this once in the Supabase SQL Editor:
 
@@ -61,7 +61,37 @@ select id from auth.users where email = 'admin@example.com'
 on conflict (user_id) do nothing;
 ```
 
-The account must already exist in Supabase Auth. Admin access is checked by FastAPI against the server-only `admin_users` table. Admins use the separate `/admin/login` screen; admin accounts are redirected away from user application routes, and the user dashboard does not show an Admin shortcut. `/admin` includes an operations overview, account review with lock/ban and reversal actions, support queue, feature flags, service settings, AI usage records, and audit history. A ban requires linked evidence and an explanation; all account decisions require a reason. See [account access policy](docs/account-access-policy.md). The public `/support` route accepts account-access and appeal requests even when sign-in is blocked. Support requests appear in the admin queue; automated support emails are not configured. Feature flags and maintenance mode gate the corresponding FastAPI features. Disabled features show an inline unavailable message beside their controls. AI usage rows are recorded for mock-interview API calls; token counts remain zero until the OpenAI response usage is wired through.
+The account must already exist in Supabase Auth. Admin access is checked by FastAPI against the server-only `admin_users` table. Admins use the separate `/admin/login` screen; admin accounts are redirected away from user application routes, and the user dashboard does not show an Admin shortcut. `/admin` includes an operations overview, account review with lock/ban and reversal actions, support queue, feature flags, service settings, AI usage records, and audit history. A ban requires linked evidence and an explanation; all account decisions require a reason. See [account access policy](docs/account-access-policy.md). The public `/support` route accepts account-access and appeal requests even when sign-in is blocked. Support requests appear in the admin queue; optional email notifications are sent after a staff reply when SMTP is configured. Feature flags and maintenance mode gate the corresponding FastAPI features. Disabled features show an inline unavailable message beside their controls. AI usage rows are recorded for mock-interview API calls; new records include input and output token counts when returned by OpenAI. Older records and calls without usage data show zero.
+
+## Live support conversations
+
+The ticket page and admin queue subscribe to `/api/support/live` on the configured API host. Allow WebSocket upgrades and include the exact frontend origin in `CAREER_OS_ALLOWED_ORIGINS`. HTTPS uses WSS. Clients authenticate in the first frame and renew every five minutes. Signals trigger authorized HTTP reads. Replies still use the existing HTTP endpoints and email notifications.
+
+Use one API worker for immediate updates. Separate workers do not share the in-memory subscriptions. Visible tabs also refresh every minute and on reconnect. Add a shared event broker before scaling out if immediate cross-worker updates are required.
+
+## Support notifications
+
+The first unread staff reply starts a 15-minute timer. Further replies share one reminder until the user reads the latest reply or responds. Both views mark incoming messages seen when they enter the viewport of a visible tab, even in a window without keyboard focus. Hidden tabs and off-screen messages remain unread. Only user reads or replies cancel reminders.
+
+An API worker checks every 10 seconds. Keep the API running and use a persistent disk for `SUPPORT_REMINDER_DB` (default `backend/reminders.sqlite3`). All processes must use the same local SQLite file. It stores ticket IDs and reminder state, without email addresses or conversation text. Deploy the updated frontend and API together. For multiple hosts, move this state to a shared database first.
+
+To enable notifications on staff replies, configure `SMTP_HOST`, `SMTP_FROM`, `SMTP_USERNAME`, and `SMTP_PASSWORD` in the backend environment and restart FastAPI. Use implicit TLS (`SMTP_PORT` defaults to 465). Leave `SMTP_HOST` unset to disable notifications. Messages ask recipients to use their saved private link. They contain neither conversation text nor access tokens. Delivery is best effort, with no retry queue.
+
+## Email templates
+
+Support replies use the HTML layout in `backend/email_templates.py` with a plain-text fallback. Restart the backend after editing it.
+
+Run `backend\.venv\Scripts\python.exe backend/email_templates.py` from the repository root to regenerate the Supabase HTML files. In Supabase Authentication → Email Templates, paste each file into its matching body editor and save. Preserve `{{ .ConfirmationURL }}` so Supabase supplies the correct one-time link. These files are independent of database migrations.
+
+| Supabase template | HTML file | Suggested subject |
+| --- | --- | --- |
+| Confirm signup | [confirmation.html](supabase/templates/confirmation.html) | Confirm your Career OS email |
+| Reset password | [recovery.html](supabase/templates/recovery.html) | Reset your Career OS password |
+| Magic link | [magic_link.html](supabase/templates/magic_link.html) | Sign in to Career OS |
+
+## Backend checks
+
+From the repository root, run `backend\.venv\Scripts\python.exe -m unittest discover -s backend/tests` after installing the backend requirements in that environment. The tests simulate external providers.
 
 ## Resume comparison
 

@@ -44,6 +44,7 @@ export const adminService = {
   support: (status = '') => request(`/support-requests${status ? `?status=${status}` : ''}`),
   updateSupport: (id, values) => request(`/support-requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: values }),
   supportMessages: (id) => request(`/support-requests/${encodeURIComponent(id)}/messages`),
+  receipts: (id, ids, status) => request(`/support-requests/${encodeURIComponent(id)}/receipts`, { method: 'POST', body: { ids, status } }),
   replySupport: (id, message) => request(`/support-requests/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { message } }),
   features: () => request('/features'),
   setFeature: (key, enabled) => request(`/features/${encodeURIComponent(key)}`, { method: 'PATCH', body: { enabled } }),

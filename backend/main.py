@@ -1,3 +1,5 @@
+import asyncio
+import anyio
 import os
 import re
 import base64
@@ -12,20 +14,24 @@ from typing import Literal
 from uuid import UUID
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, Request
+from contextlib import asynccontextmanager
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, Request, WebSocket, WebSocketDisconnect
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 if __package__:
+    from . import reminders
     from .matching import MatchReport, MatchRequest, analyze_match
-    from .interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn
+    from .interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn, interview_model
     from .resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from .resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
     from .security import AuthenticatedUser, enforce_interview_rate_limit, enforce_support_rate_limit, require_authenticated_user, require_admin, require_product_access
     from .admin_service import account_state, audit, is_admin, log_security_event, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
 else:
+    import reminders
     from matching import MatchReport, MatchRequest, analyze_match
-    from interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn
+    from interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn, interview_model
     from resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
     from security import AuthenticatedUser, enforce_interview_rate_limit, enforce_support_rate_limit, require_authenticated_user, require_admin, require_product_access
@@ -34,7 +40,17 @@ else:
 
 load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
-app = FastAPI(title="Career OS API")
+@asynccontextmanager
+async def lifespan(app):
+    worker = asyncio.create_task(reminders.run())
+    try:
+        yield
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+
+
+app = FastAPI(title="Career OS API", lifespan=lifespan)
 origins = os.getenv(
     "CAREER_OS_ALLOWED_ORIGINS",
     "http://localhost:5173,http://127.0.0.1:5173",
@@ -103,19 +119,20 @@ async def interview_turn(
             await _auto_lock_repeated_limit_abuse(user.id)
         raise
     started = perf_counter()
+    usage = {"model": interview_model(), "input_tokens": 0, "output_tokens": 0}
     try:
-        response = await generate_interview_turn(request)
+        response = await generate_interview_turn(request, usage)
     except HTTPException:
-        await _log_ai_usage(user.id, "mock_interviews", "error", round((perf_counter() - started) * 1000))
+        await _log_ai_usage(user.id, "mock_interviews", "error", round((perf_counter() - started) * 1000), usage)
         raise
-    await _log_ai_usage(user.id, "mock_interviews", "success", round((perf_counter() - started) * 1000))
+    await _log_ai_usage(user.id, "mock_interviews", "success", round((perf_counter() - started) * 1000), usage)
     return response
 
 
-async def _log_ai_usage(user_id: str, feature: str, status: str, duration_ms: int) -> None:
+async def _log_ai_usage(user_id: str, feature: str, status: str, duration_ms: int, usage: dict) -> None:
     try:
         await request_admin("POST", "/rest/v1/ai_usage_events", body={
-            "user_id": user_id, "feature": feature, "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+            "user_id": user_id, "feature": feature, **usage,
             "status": status, "duration_ms": max(0, duration_ms),
         }, prefer="return=minimal")
     except HTTPException:
@@ -249,6 +266,7 @@ async def create_support_request(body: SupportCreate):
     await request_admin("POST", "/rest/v1/support_messages", body={
         "request_id": ticket["id"], "sender": "user", "message": message,
     }, prefer="return=minimal")
+    _support_changed(ticket["id"])
     return {"ok": True, "id": ticket["id"], "token": token}
 
 
@@ -264,12 +282,218 @@ async def _ticket(request_id: UUID, token: str) -> dict:
     return ticket
 
 
+# Signals carry no message content. Clients read fresh data through the authorized REST routes.
+_listeners: dict[str, set[asyncio.Event]] = {}
+_typing: dict[tuple[str, bool], set[WebSocket]] = {}
+_watchers: dict[tuple[str, bool], set[asyncio.Event]] = {}
+_receipt_streams: dict[tuple[str, bool], set[asyncio.Queue]] = {}
+
+
+def _push_receipt(ticket, to_admin, ids, status):
+    payload = json.dumps({"status": status, "ids": [str(value) for value in ids]})
+    for queue in _receipt_streams.get((ticket, to_admin), ()):
+        if queue.full():
+            queue.get_nowait()
+        queue.put_nowait(payload)
+
+
+def _support_changed(ticket_id: str, *, public: bool = True):
+    for room in ("admin", ticket_id) if public else ("admin",):
+        for event in _listeners.get(room, ()):
+            event.set()
+
+
+@app.websocket("/api/support/live")
+async def support_live(socket: WebSocket):
+    if socket.headers.get("origin") not in {origin.strip() for origin in origins.split(",")}:
+        await socket.close(code=1008)
+        return
+    await socket.accept()
+    try:
+        auth = await asyncio.wait_for(socket.receive_json(), timeout=10)
+        if not isinstance(auth, dict) or not isinstance(auth.get("token"), str) or not 1 <= len(auth["token"]) <= 8192:
+            raise ValueError
+        if auth.get("role") == "admin":
+            credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=auth["token"])
+            await require_admin(await require_authenticated_user(credentials))
+            room = "admin"
+            ticket = str(UUID(str(auth["id"]))) if auth.get("id") else None
+        else:
+            ticket_id = UUID(str(auth.get("id")))
+            await _ticket(ticket_id, auth["token"])
+            room = str(ticket_id)
+            ticket = room
+    except WebSocketDisconnect:
+        return
+    except (TimeoutError, HTTPException, ValueError, KeyError):
+        await socket.close(code=1008)
+        return
+
+    event = asyncio.Event()
+    _listeners.setdefault(room, set()).add(event)
+    own = (ticket, room == "admin")
+    peer = (ticket, room != "admin")
+    presence = asyncio.Event()
+    receipts = asyncio.Queue(maxsize=32)
+    expiry = None
+    if ticket:
+        _receipt_streams.setdefault(own, set()).add(receipts)
+        _watchers.setdefault(peer, set()).add(presence)
+        if peer in _typing:
+            presence.set()
+
+    def typing(active):
+        nonlocal expiry
+        if expiry:
+            expiry.cancel()
+            expiry = None
+        previous = own in _typing
+        if active:
+            _typing.setdefault(own, set()).add(socket)
+            expiry = asyncio.get_running_loop().call_later(3, typing, False)
+        elif previous:
+            _typing[own].discard(socket)
+            if not _typing[own]:
+                del _typing[own]
+        if previous != (own in _typing):
+            for watcher in _watchers.get(own, ()):
+                watcher.set()
+
+    async def publish_typing():
+        try:
+            while True:
+                await presence.wait()
+                presence.clear()
+                await socket.send_text("typing" if peer in _typing else "idle")
+        except (WebSocketDisconnect, OSError):
+            group.cancel_scope.cancel()
+
+    async def publish_receipts():
+        try:
+            while True:
+                await socket.send_text(await receipts.get())
+        except (WebSocketDisconnect, OSError):
+            group.cancel_scope.cancel()
+
+    async def publish():
+        while True:
+            await event.wait()
+            event.clear()
+            await socket.send_text("changed")
+
+    try:
+        await socket.send_text("ready")
+        frame = None
+        async with anyio.create_task_group() as group:
+            async def send_updates():
+                try:
+                    await publish()
+                except (WebSocketDisconnect, OSError):
+                    group.cancel_scope.cancel()
+
+            group.start_soon(send_updates)
+            if ticket:
+                group.start_soon(publish_typing)
+                group.start_soon(publish_receipts)
+            with anyio.move_on_after(300) as renewal:
+                window, count = perf_counter(), 0
+                while True:
+                    frame = await socket.receive()
+                    signal = frame.get("text")
+                    if not ticket or not signal or len(signal) > 4096:
+                        break
+                    now = perf_counter()
+                    if now - window >= 10:
+                        window, count = now, 0
+                    count += 1
+                    if count > 50:
+                        break
+                    if signal in ("typing", "idle"):
+                        typing(signal == "typing")
+                    else:
+                        try:
+                            receipt = MessageReceipt.model_validate_json(signal)
+                        except ValueError:
+                            break
+                        # Transient hints only. The authenticated HTTP routes validate
+                        # membership before saving receipts or cancelling reminders.
+                        _push_receipt(ticket, peer[1], receipt.ids, receipt.status)
+            group.cancel_scope.cancel()
+        if renewal.cancel_called:
+            await socket.close(code=1000)
+        elif frame and frame["type"] != "websocket.disconnect":
+            await socket.close(code=1008)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if ticket:
+            typing(False)
+            _receipt_streams[own].discard(receipts)
+            if not _receipt_streams[own]:
+                del _receipt_streams[own]
+            _watchers[peer].discard(presence)
+            if not _watchers[peer]:
+                del _watchers[peer]
+        _listeners[room].discard(event)
+        if not _listeners[room]:
+            del _listeners[room]
+
+
 @app.get("/api/support-requests/{request_id}")
 async def read_support_ticket(request_id: UUID, request: Request):
     ticket = await _ticket(request_id, request.headers.get("X-Ticket-Token", ""))
     messages = await table_rows("support_messages", params={"select": "id,sender,message,created_at", "request_id": f"eq.{request_id}", "order": "created_at.asc"})
     return {"id": ticket["id"], "category": ticket["category"], "subject": ticket["subject"],
-            "status": ticket["status"], "created_at": ticket["created_at"], "messages": messages}
+            "status": ticket["status"], "created_at": ticket["created_at"],
+            "messages": reminders.with_receipts(str(request_id), messages)}
+
+
+class MessageReceipt(BaseModel):
+    ids: list[UUID] = Field(min_length=1, max_length=80)
+    status: Literal["delivered", "seen"]
+
+
+async def _receipt(request_id: UUID, body: MessageReceipt, sender: str):
+    ids = {str(value) for value in body.ids}
+    rows = await table_rows("support_messages", params={
+        "request_id": f"eq.{request_id}", "id": f"in.({','.join(ids)})",
+        "sender": f"eq.{sender}", "select": "id,created_at",
+    })
+    if {row["id"] for row in rows} != ids:
+        raise HTTPException(status_code=404, detail="Message not found.")
+    ticket = str(request_id)
+    if sender == "admin" and body.status == "seen":
+        newest = max(rows, key=lambda row: datetime.fromisoformat(row["created_at"]))
+        reminders.record(ticket, newest["created_at"], unread=False)
+    if reminders.acknowledge(ticket, ids, body.status):
+        _push_receipt(ticket, sender == "admin", ids, body.status)
+    return {"ok": True}
+
+
+@app.post("/api/support-requests/{request_id}/receipts")
+async def ticket_receipts(request_id: UUID, body: MessageReceipt, request: Request):
+    await _ticket(request_id, request.headers.get("X-Ticket-Token", ""))
+    return await _receipt(request_id, body, "admin")
+
+
+@app.post("/api/admin/support-requests/{request_id}/receipts")
+async def admin_receipts(request_id: UUID, body: MessageReceipt, _admin: AuthenticatedUser = Depends(require_admin)):
+    return await _receipt(request_id, body, "user")
+
+
+@app.post("/api/support-requests/{request_id}/read/{message_id}")
+async def mark_support_read(request_id: UUID, message_id: UUID, request: Request):
+    await _ticket(request_id, request.headers.get("X-Ticket-Token", ""))
+    rows = await table_rows("support_messages", params={
+        "request_id": f"eq.{request_id}", "id": f"eq.{message_id}",
+        "sender": "eq.admin", "select": "created_at", "limit": "1",
+    })
+    if not rows:
+        raise HTTPException(status_code=404, detail="Message not found.")
+    reminders.record(str(request_id), rows[0]["created_at"], unread=False)
+    if reminders.acknowledge(str(request_id), [str(message_id)], "seen"):
+        _support_changed(str(request_id), public=False)
+    return {"ok": True}
 
 
 @app.post("/api/support-requests/{request_id}/messages", status_code=201)
@@ -278,11 +502,13 @@ async def reply_to_support_ticket(request_id: UUID, body: TicketMessage):
     if ticket["status"] == "closed":
         raise HTTPException(status_code=409, detail="This ticket is closed. Create a new request if you need more help.")
     enforce_support_rate_limit(ticket["contact_email"])
-    await request_admin("POST", "/rest/v1/support_messages", body={
+    saved = await request_admin("POST", "/rest/v1/support_messages", body={
         "request_id": str(request_id), "sender": "user", "message": body.message.strip(),
-    }, prefer="return=minimal")
+    }, prefer="return=representation")
+    reminders.record(str(request_id), saved[0]["created_at"], unread=False)
     await request_admin("PATCH", "/rest/v1/support_requests", params={"id": f"eq.{request_id}"},
                         body={"status": "open", "updated_at": datetime.now(timezone.utc).isoformat()}, prefer="return=minimal")
+    _support_changed(str(request_id))
     return {"ok": True}
 
 
@@ -534,28 +760,33 @@ async def admin_update_support(request_id: str, body: SupportUpdate, admin: Auth
         raise HTTPException(status_code=422, detail="Provide a status, priority, or admin note to update.")
     changes["updated_at"] = datetime.now(timezone.utc).isoformat()
     result = await request_admin("PATCH", "/rest/v1/support_requests", params={"id": f"eq.{request_id}"}, body=changes, prefer="return=representation")
+    _support_changed(request_id, public="status" in changes)
     await audit(admin.id, "support_request_updated", "support_request", request_id, {k: v for k, v in changes.items() if k not in {"admin_notes", "updated_at"}})
     return result
 
 
 @app.get("/api/admin/support-requests/{request_id}/messages")
 async def admin_support_messages(request_id: UUID, _admin: AuthenticatedUser = Depends(require_admin)):
-    return await table_rows("support_messages", params={"select": "id,sender,message,created_at", "request_id": f"eq.{request_id}", "order": "created_at.asc"})
+    messages = await table_rows("support_messages", params={"select": "id,sender,message,created_at", "request_id": f"eq.{request_id}", "order": "created_at.asc"})
+    return reminders.with_receipts(str(request_id), messages)
 
 
 @app.post("/api/admin/support-requests/{request_id}/messages", status_code=201)
 async def admin_reply_support(request_id: UUID, body: AdminTicketMessage,
                               admin: AuthenticatedUser = Depends(require_admin)):
-    rows = await table_rows("support_requests", params={"select": "id,status", "id": f"eq.{request_id}", "limit": "1"})
+    rows = await table_rows("support_requests", params={"select": "id,status,contact_email", "id": f"eq.{request_id}", "limit": "1"})
     if not rows:
         raise HTTPException(status_code=404, detail="Support ticket not found.")
     if rows[0]["status"] == "closed":
         raise HTTPException(status_code=409, detail="Reopen this ticket before replying.")
-    await request_admin("POST", "/rest/v1/support_messages", body={
+    saved = await request_admin("POST", "/rest/v1/support_messages", body={
         "request_id": str(request_id), "sender": "admin", "message": body.message.strip(),
-    }, prefer="return=minimal")
+    }, prefer="return=representation")
+    if rows[0].get("contact_email"):
+        reminders.record(str(request_id), saved[0]["created_at"], unread=True)
     await request_admin("PATCH", "/rest/v1/support_requests", params={"id": f"eq.{request_id}"},
                         body={"status": "in_progress", "updated_at": datetime.now(timezone.utc).isoformat()}, prefer="return=minimal")
+    _support_changed(str(request_id))
     await audit(admin.id, "support_reply", "support_request", str(request_id))
     return {"ok": True}
 

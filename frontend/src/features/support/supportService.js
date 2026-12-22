@@ -26,6 +26,10 @@ async function jsonRequest(path, { method = 'GET', body, token, ticketToken } = 
 }
 
 export const supportTicket = (id, token) => jsonRequest(`/api/support-requests/${encodeURIComponent(id)}`, { ticketToken: token })
+export const ticketReceipts = (id, token, ids, status) => jsonRequest(
+  `/api/support-requests/${encodeURIComponent(id)}/receipts`,
+  { method: 'POST', ticketToken: token, body: { ids, status } },
+)
 export const replyToTicket = (id, token, message) => jsonRequest(`/api/support-requests/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { token, message } })
 export const secureAccount = (token, reason) => jsonRequest('/api/account/secure', { method: 'POST', token, body: { reason } })
 export const accountWarnings = (token) => jsonRequest('/api/account/warnings', { token })

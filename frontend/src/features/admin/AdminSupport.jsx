@@ -1,24 +1,39 @@
 import { useEffect, useState } from 'react'
 import { adminService } from './adminService'
+import TicketConversation from '../support/TicketConversation'
+import { adminSupabase } from './adminSupabaseClient'
+import { useSupportLive } from '../support/useSupportLive'
+
+async function adminAccess() {
+  const { data } = await adminSupabase.auth.getSession()
+  if (!data.session) throw new Error('Sign in again.')
+  return { role: 'admin', token: data.session.access_token }
+}
 
 const dateLabel = (value) => value ? new Date(value).toLocaleString() : '—'
 
-export default function AdminSupport({ requests, run, saving }) {
+export default function AdminSupport({ requests, run, saving, refresh }) {
   const [selectedId, setSelectedId] = useState('')
   const [notes, setNotes] = useState('')
   const [messages, setMessages] = useState([])
   const [reply, setReply] = useState('')
   const [error, setError] = useState('')
   const selected = requests.find((item) => item.id === selectedId)
+  const [revision, setRevision] = useState(0)
+  const { connection, peerTyping, reportTyping, receipts, reportReceipt } = useSupportLive(adminAccess, () => {
+    refresh()
+    setRevision(value => value + 1)
+  }, selected?.id)
 
   useEffect(() => {
     if (!selectedId) return
     let active = true
     adminService.supportMessages(selectedId).then((rows) => { if (active) setMessages(rows) }).catch((problem) => { if (active) setError(problem.message) })
     return () => { active = false }
-  }, [selectedId])
+  }, [selectedId, revision])
 
   const choose = (item) => {
+    if (saving || selectedId === item.id) return
     setSelectedId(item.id)
     setNotes(item.admin_notes || '')
     setMessages([])
@@ -27,6 +42,7 @@ export default function AdminSupport({ requests, run, saving }) {
   }
 
   return <>
+    <p role="status" className="admin-guidance">{connection}</p>
     <div className="admin-table-wrap"><table><thead><tr><th>Request</th><th>Account email</th><th>Category</th><th>Priority</th><th>Status</th><th>Received</th></tr></thead>
       <tbody>{requests.map((item) => <tr key={item.id}>
         <td><button type="button" className="admin-table-link" onClick={() => choose(item)}>{item.subject}</button><small>{item.message.slice(0, 120)}</small></td>
@@ -37,19 +53,20 @@ export default function AdminSupport({ requests, run, saving }) {
       </tr>)}</tbody></table>{!requests.length && <p className="admin-empty">No support requests yet.</p>}</div>
     {selected && <section className="admin-review" aria-label="Support request details">
       <h2>{selected.subject}</h2><p>{selected.contact_email || 'No contact email'} · {dateLabel(selected.created_at)}</p>
-      <div className="admin-support-message">{selected.message}</div>
       <h3>Conversation</h3>
-      <div className="admin-history">{messages.map((item) => <div key={item.id}><strong>{item.sender === 'admin' ? 'Support' : 'User'}</strong> · {dateLabel(item.created_at)}<p>{item.message}</p></div>)}</div>
+      <TicketConversation messages={messages} viewer="admin" original={selected} adminReceipts={adminService.receipts}
+        receipts={receipts} reportReceipt={reportReceipt} typing={peerTyping && selected.status !== 'closed'} />
       <form className="admin-action-form" onSubmit={async (event) => {
-        event.preventDefault(); setError('')
+        event.preventDefault(); reportTyping(false); setError('')
         try {
           const saved = await run(() => adminService.replySupport(selected.id, reply), 'Reply saved to the ticket.')
-          if (saved) { setMessages(await adminService.supportMessages(selected.id)); setReply('') }
+          if (saved) { setRevision(value => value + 1); setReply('') }
         } catch (problem) { setError(problem.message) }
       }}>
         <label htmlFor="admin-support-reply">Reply visible to the ticket holder</label>
-        <textarea id="admin-support-reply" minLength="1" maxLength="4000" required value={reply} onChange={(event) => setReply(event.target.value)} />
-        <button className="admin-button" type="submit" disabled={saving || !reply.trim()}>Send reply</button>
+        <textarea id="admin-support-reply" minLength="1" maxLength="4000" required value={reply} disabled={selected.status === 'closed'}
+          onBlur={() => reportTyping(false)} onChange={({ target }) => { setReply(target.value); reportTyping(Boolean(target.value.trim())) }} />
+        <button className="admin-button" type="submit" disabled={saving || !reply.trim() || selected.status === 'closed'}>Send reply</button>
       </form>
       {error && <p className="admin-message is-error" role="alert">{error}</p>}
       <label htmlFor="admin-support-notes">Internal notes</label>

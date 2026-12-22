@@ -96,7 +96,11 @@ def _response_text(payload: dict) -> str:
     return result
 
 
-async def generate_interview_turn(request: InterviewTurnRequest) -> InterviewTurnResponse:
+def interview_model() -> str:
+    return os.getenv("OPENAI_MODEL") or "gpt-6-luna"
+
+
+async def generate_interview_turn(request: InterviewTurnRequest, usage: dict) -> InterviewTurnResponse:
     if request.question_number == 0 and request.history:
         raise HTTPException(status_code=422, detail="A new interview must start with an empty history.")
     if request.question_number > 0:
@@ -115,7 +119,7 @@ async def generate_interview_turn(request: InterviewTurnRequest) -> InterviewTur
         f"Job description:\n{request.job_description.strip() or 'Not provided.'}"
     )
     body = {
-        "model": os.getenv("OPENAI_MODEL", "gpt-6-luna"),
+        "model": interview_model(),
         "instructions": _instructions(request),
         "input": [{"role": "user", "content": context}, *[message.model_dump() for message in request.history]],
         "max_output_tokens": 700,
@@ -151,7 +155,15 @@ async def generate_interview_turn(request: InterviewTurnRequest) -> InterviewTur
         raise HTTPException(status_code=502, detail="The OpenAI request failed. Check the model and API project settings.")
 
     try:
-        text = _response_text(response.json())
+        payload = response.json()
+        counts = payload.get("usage") or {}
+        for name in ("input_tokens", "output_tokens"):
+            value = counts.get(name)
+            if type(value) is int and value >= 0:
+                usage[name] = value
+        if payload.get("model"):
+            usage["model"] = payload["model"]
+        text = _response_text(payload)
         result = InterviewTurnResponse.model_validate(json.loads(text))
     except HTTPException:
         raise

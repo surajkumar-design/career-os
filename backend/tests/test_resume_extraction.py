@@ -67,18 +67,25 @@ class ResumeExtractionTests(unittest.TestCase):
 
     def test_upload_endpoint(self):
         from fastapi.testclient import TestClient
+        from unittest.mock import patch
         from backend.main import app
+        from backend.security import AuthenticatedUser, require_authenticated_user
 
         document = Document()
         document.add_paragraph("Experienced Python and React developer")
         output = BytesIO()
         document.save(output)
-        with TestClient(app) as client:
+        with patch.dict(app.dependency_overrides, {
+            require_authenticated_user: lambda: AuthenticatedUser(id="test-user"),
+        }), patch("backend.security.account_state", return_value="active"), \
+             patch("backend.security.runtime_controls", return_value=({}, {})), \
+             patch("backend.main.log_security_event") as event, TestClient(app) as client:
             response = client.post("/api/resumes/extract", files={"file": ("resume.docx", output.getvalue())})
             self.assertEqual(response.status_code, 200)
             self.assertIn("Python and React", response.json()["text"])
             invalid = client.post("/api/resumes/extract", files={"file": ("resume.txt", b"invalid")})
             self.assertEqual(invalid.status_code, 422)
+            event.assert_awaited_once()
 
 
 if __name__ == "__main__":

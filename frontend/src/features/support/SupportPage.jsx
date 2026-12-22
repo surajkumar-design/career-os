@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
+import TicketConversation from './TicketConversation'
 import { replyToTicket, secureAccount, submitSupportRequest, supportTicket } from './supportService'
 import { supabase } from '../../supabaseClient'
 import './support.css'
+import { useSupportLive } from './useSupportLive'
 
 export default function SupportPage({ user }) {
   const [email, setEmail] = useState(user?.email || '')
@@ -23,14 +25,17 @@ export default function SupportPage({ user }) {
   const [reply, setReply] = useState('')
   const [secureNotice, setSecureNotice] = useState('')
 
+  const [revision, setRevision] = useState(0)
+  const refreshTicket = () => setRevision(value => value + 1)
+  const { connection, peerTyping, reportTyping, receipts, reportReceipt } = useSupportLive(ticketAccess, refreshTicket, ticketAccess?.id)
   useEffect(() => {
     if (!ticketAccess) return
-    supportTicket(ticketAccess.id, ticketAccess.token).then(setTicket).catch((problem) => setError(problem.message))
-  }, [ticketAccess])
-
-  const refreshTicket = async () => {
-    if (ticketAccess) setTicket(await supportTicket(ticketAccess.id, ticketAccess.token))
-  }
+    let active = true
+    supportTicket(ticketAccess.id, ticketAccess.token)
+      .then(result => { if (active) setTicket(result) })
+      .catch(problem => { if (active) setError(problem.message) })
+    return () => { active = false }
+  }, [ticketAccess, revision])
 
   const submit = async (event) => {
     event.preventDefault()
@@ -74,16 +79,19 @@ export default function SupportPage({ user }) {
         <h2>{ticket.subject}</h2>
         <p>Status: {ticket.status.replaceAll('_', ' ')}</p>
         {secureNotice && <p role="status">{secureNotice}</p>}
-        <p><strong>Save this page link.</strong> You need it to read replies and send more details. Replies appear here when you refresh.</p>
+        <p><strong>Save this page link.</strong> You need it to read replies and send more details.</p>
+        <small role="status">{connection}</small>
         <button type="button" className="secondary-button" onClick={() => navigator.clipboard.writeText(window.location.href)}>Copy private link</button>
         <button type="button" className="secondary-button" onClick={refreshTicket}>Refresh messages</button>
-        <div className="support-messages">{ticket.messages.map((item) => <article key={item.id}><strong>{item.sender === 'admin' ? 'Career OS support' : 'You'}</strong><small>{new Date(item.created_at).toLocaleString()}</small><p>{item.message}</p></article>)}</div>
+        <TicketConversation messages={ticket.messages} viewer="user" access={ticketAccess}
+          receipts={receipts} reportReceipt={reportReceipt} typing={peerTyping && ticket.status !== 'closed'} />
         {ticket.status !== 'closed' && <form className="support-form" onSubmit={async (event) => {
-          event.preventDefault(); setBusy(true); setError('')
-          try { await replyToTicket(ticketAccess.id, ticketAccess.token, reply); setReply(''); await refreshTicket() }
+          event.preventDefault(); reportTyping(false); setBusy(true); setError('')
+          try { await replyToTicket(ticketAccess.id, ticketAccess.token, reply); setReply(''); refreshTicket() }
           catch (problem) { setError(problem.message) }
           finally { setBusy(false) }
-        }}><label htmlFor="support-reply">Reply to support</label><textarea id="support-reply" minLength="1" maxLength="4000" required value={reply} onChange={(event) => setReply(event.target.value)} /><button className="primary-button" disabled={busy}>Send reply</button></form>}
+        }}><label htmlFor="support-reply">Reply to support</label><textarea id="support-reply" minLength="1" maxLength="4000" required value={reply}
+          onBlur={() => reportTyping(false)} onChange={({ target }) => { setReply(target.value); reportTyping(Boolean(target.value.trim())) }} /><button className="primary-button" disabled={busy}>Send reply</button></form>}
         {error && <p className="error-message" role="alert">{error}</p>}
       </div> : sent ? <div className="support-success" role="status">
         <h2>Request received</h2>

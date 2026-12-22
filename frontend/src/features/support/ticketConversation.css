@@ -1,0 +1,45 @@
+.ticket-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 22px 0;
+}
+
+.ticket-bubble {
+  box-sizing: border-box;
+  max-width: min(78%, 36rem);
+  padding: 12px 16px 10px;
+  border: 1px solid #dce6de;
+  border-radius: 16px 16px 16px 4px;
+  background: #f2f6f2;
+  color: #203b2c;
+  overflow-wrap: anywhere;
+}
+
+.ticket-bubble.is-mine {
+  align-self: flex-end;
+  background: #246044;
+  color: white;
+  border-color: #246044;
+  border-radius: 16px 16px 4px 16px;
+}
+
+.ticket-bubble strong { font-size: 12px; }
+.ticket-bubble p { margin: 4px 0 7px; white-space: pre-wrap; font-size: 15px; line-height: 1.5; color: inherit; }
+.ticket-bubble time { display: block; text-align: right; font-size: 11px; color: #52685b; }
+.ticket-bubble.is-mine time { color: #d7ecdf; }
+.ticket-receipt { display: inline-flex; vertical-align: middle; margin-left: 6px; color: #e4eee8; }
+.ticket-receipt.seen { color: #64d9ff; }
+.ticket-typing { display: flex; align-items: center; gap: 5px; min-height: 20px; font-size: 13px; color: #436552; }
+.ticket-typing i { display: inline-block; width: 4px; height: 4px; margin: 0 2px; background: currentColor; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .ticket-typing i { animation: ticket-dot 1.2s ease-in-out infinite; }
+  .ticket-typing i:nth-child(2) { animation-delay: .15s; }
+  .ticket-typing i:nth-child(3) { animation-delay: .3s; }
+}
+@keyframes ticket-dot { 0%, 60%, 100% { opacity: .5; } 30% { transform: translateY(-3px); opacity: 1; } }
+
+@media (max-width: 540px) {
+  .ticket-bubble { max-width: 88%; padding: 10px 12px; }
+}
