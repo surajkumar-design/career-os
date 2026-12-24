@@ -39,6 +39,7 @@ function ApplicationCells({ application, onEdit, onDelete }) {
     <td>{application.applied_at ? new Date(application.applied_at + 'T00:00:00').toLocaleDateString() : '-'}</td>
     <td>
       <div className="application-actions">
+        <Link className="text-button" to={'/applications/' + application.id + '/timeline'}>Timeline</Link>
         <Link className="text-button" to={'/schedule?job=' + application.id}>Interviews</Link>
         <Link className="text-button" to={'/preparation?job=' + application.id}>Interview prep</Link>
         <Link className="text-button" to={'/applications/' + application.id + '/interview'}>Mock interview</Link>

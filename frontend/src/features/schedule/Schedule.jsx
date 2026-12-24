@@ -85,7 +85,7 @@ export default function Schedule({ schedule, jobs, add }) {
         const path = '/applications/' + row.application_id
         return <article className="schedule-entry" key={row.id}>
           <header><h2>{job?.company} - {job?.role}</h2>
-            <button className="ws-link" onClick={() => open(row)}>{history ? 'Edit or add feedback' : 'Edit or reschedule'}</button>
+            <button className="ws-link" onClick={() => open(row)}>{history ? 'Edit interview' : 'Edit or reschedule'}</button>
           </header>
           <p><strong>{row.round}</strong> / {row.mode} / {row.status}{row.google_event ? ' / Google Calendar' : ''}</p>
           <When row={row} />
@@ -94,6 +94,7 @@ export default function Schedule({ schedule, jobs, add }) {
           {row.notes && <details><summary>Preparation notes</summary><p>{row.notes}</p></details>}
           {row.feedback && <p>Feedback: {row.feedback}</p>}
           {row.result && <p>Result: {row.result}</p>}
+          <Link to={path + '/feedback#round-' + row.id}>Interview feedback</Link>
           {!history && <div className="schedule-actions">
             {url && <a href={url.href} target="_blank" rel="noopener noreferrer">Join meeting ({url.hostname})</a>}
             <Link to={'/preparation?job=' + row.application_id}>Interview prep</Link>

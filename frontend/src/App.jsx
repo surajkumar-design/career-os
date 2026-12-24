@@ -14,6 +14,7 @@ const ForgotPasswordPage = lazy(() => import('./features/auth/RecoveryPages').th
 const ResetPasswordPage = lazy(() => import('./features/auth/RecoveryPages').then((module) => ({ default: module.ResetPasswordPage })))
 const SettingsProvider = lazy(() => import('./features/settings/SettingsProvider'))
 const CalendarCallback = lazy(() => import('./features/schedule/CalendarCallback'))
+const ApplicationActivity = lazy(() => import('./features/applications/ApplicationActivity'))
 const Workspace = lazy(() => import('./features/dashboard/Workspace'))
 const ApplicationsPage = lazy(() => import('./features/applications/ApplicationsPage'))
 const AdminPage = lazy(() => import('./features/admin/AdminPage'))
@@ -184,6 +185,11 @@ function InterviewRoute() {
   return <MockInterviewView application={application} />
 }
 
+function ActivityRoute({ feedback = false }) {
+  const application = useOutletContext()
+  return <ApplicationActivity key={application.id} application={application} feedback={feedback} />
+}
+
 export default function App() {
   const user = useSelector((state) => state.auth.user)
   const recoveryStatus = useSelector((state) => state.auth.recoveryStatus)
@@ -215,6 +221,8 @@ export default function App() {
             <Route index element={<Navigate to="match" replace />} />
             <Route path="match" element={<MatchRoute />} />
             <Route path="preparation" element={<PreparationRoute />} />
+            <Route path="timeline" element={<ActivityRoute />} />
+            <Route path="feedback" element={<ActivityRoute feedback />} />
             <Route path="interview" element={<InterviewRoute />} />
           </Route>
         </Route>

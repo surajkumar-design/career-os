@@ -1,0 +1,20 @@
+.activity-content { width:min(760px, calc(100% - 32px)); margin:36px auto 60px; display:grid; gap:16px }
+.activity-content :is(h1,h2,p,ol) { margin:0 }
+.activity-navigation { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.activity-tabs { display:flex; gap:4px; border:1px solid #dce5dc; border-radius:10px; padding:4px; background:#edf3ee }
+.activity-tabs button { border:0; border-radius:7px; padding:9px 13px; background:none; color:#385345; font:inherit }
+.activity-tabs button[aria-selected=true] { background:#246044; color:#fff; font-weight:650 }
+.activity-tabs button:focus-visible { outline:2px solid #246044; outline-offset:2px }
+.activity-content [role=tabpanel]:not([hidden]) { display:grid; gap:16px }
+.activity-content section { padding:clamp(16px, 4vw, 28px); border:1px solid #dce5dc; background:white; border-radius:14px; min-width:0 }
+.activity-content h2 { font-size:18px; margin-bottom:14px }
+.activity-content form,.activity-content label { display:grid; gap:8px }
+.activity-content form { gap:14px; margin-top:12px; justify-items:start; width:min(100%, 580px) }
+.activity-content label { width:100%; font-weight:600; font-size:14px }
+.activity-content :is(input,textarea,select) { width:100%; min-width:0; padding:10px; border:1px solid #b9c9bd; border-radius:8px; font:inherit; background:#f9fcfa }
+.activity-content textarea { min-height:100px; resize:vertical }
+.activity-content ol { padding-left:20px }
+.activity-entry { padding:12px 0; border-top:1px solid #e0e9e0; overflow-wrap:anywhere }
+.activity-entry small { display:block; margin-top:4px; color:#52685a }
+.activity-entry p { white-space:pre-wrap; margin:5px 0 }
+.activity-entry summary { cursor:pointer; font-weight:600 }
