@@ -6,6 +6,7 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from backend.resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
+from backend.resume_readability import analyze_readability
 
 
 def make_pdf(text):
@@ -28,6 +29,28 @@ def make_pdf(text):
 
 
 class ResumeExtractionTests(unittest.TestCase):
+    def test_word_list_markers_survive_upload(self):
+        doc = Document()
+        doc.add_paragraph("Summary\n" + "Experienced software developer " * 5)
+        doc.add_paragraph("Experience")
+        doc.add_paragraph("Built APIs", style="List Bullet")
+        doc.add_paragraph("Projects")
+        cell = doc.add_table(rows=1, cols=2).cell(0, 1)
+        cell.add_paragraph("Tested services", style="List Bullet 2")
+        doc.add_paragraph("Numbered item", style="List Number")
+        output = BytesIO()
+        doc.save(output)
+        text = extract_resume("resume.docx", output.getvalue())
+        self.assertIn("• Built APIs", text)
+        self.assertIn("• Tested services", text)
+        self.assertEqual(text.count("•"), 2)
+        self.assertEqual(analyze_readability(text).findings[4].status, "found")
+
+    def test_pdf_bullets(self):
+        data = make_pdf(r"Experience) Tj 0 -20 Td (\225Built APIs) Tj 0 -20 Td (\225Tested services")
+        text = extract_resume("resume.pdf", data)
+        self.assertEqual(analyze_readability(text).findings[4].status, "found", repr(text))
+
     def test_pdf_text(self):
         text = extract_resume("resume.PDF", make_pdf("Python developer with React experience"))
         self.assertIn("Python developer", text)

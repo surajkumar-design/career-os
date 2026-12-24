@@ -1,10 +1,11 @@
+import { dateLabel } from '../../lib/dateLabel'
+import DataTable from '../../components/DataTable'
 import { useCallback, useRef, useState } from 'react'
 import { adminService } from './adminService'
 
-const dateLabel = (value) => value ? new Date(value).toLocaleString() : '—'
 const actionLabel = { warn: 'Send warning', locked: 'Lock account', banned: 'Ban account', active: 'Restore access' }
 
-export default function AdminUsers({ users, search, setSearch, onSearch, onPage, refresh }) {
+export default function AdminUsers({ grid, refresh }) {
   const [selectedId, setSelectedId] = useState('')
   const selectedIdRef = useRef('')
   const [review, setReview] = useState(null)
@@ -92,26 +93,22 @@ export default function AdminUsers({ users, search, setSearch, onSearch, onPage,
 
   return <>
     <div className="admin-policy"><strong>Account access rules</strong><p>Use a lock to protect an account while investigating possible compromise. Ban only for confirmed serious or repeated misuse of Career OS, such as deliberate unauthorized access or sustained attempts to bypass service limits. A failed sign-in, ordinary AI use, or one rejected file is not proof of misuse.</p></div>
-    <form className="admin-search" onSubmit={(event) => { event.preventDefault(); onSearch() }}>
-      <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search this page by email or user ID" />
-      <button className="admin-button" type="submit">Search</button>
-    </form>
-    <div className="admin-table-wrap"><table><thead><tr><th>User</th><th>Joined</th><th>Last sign in</th><th>State</th><th>Action</th></tr></thead>
-      <tbody>{(users?.users ?? []).map((user) => <tr key={user.id}>
-        <td><strong>{user.email || 'No email'}</strong><small>{user.id}</small></td>
-        <td>{dateLabel(user.created_at)}</td><td>{dateLabel(user.last_sign_in_at)}</td>
+    <DataTable {...grid} label="Users" filters={[['state', 'State', ['active', 'unconfirmed', 'locked', 'banned']]]}
+      dateLabel="Last sign in" placeholder="Search by email" columns={[
+      ['User', 'email'], ['Joined', 'created_at'], ['Last sign in', 'last_sign_in_at'], ['State'], ['Action'],
+    ]}>{user => <>
+        <td><strong>{user.email || 'No email'}</strong></td>
+        <td>{dateLabel(user.created_at)}</td><td>{user.last_sign_in_at ? dateLabel(user.last_sign_in_at) : 'Never signed in'}</td>
         <td><span className={'admin-pill ' + (user.state !== 'active' ? 'is-alert' : '')}>{user.state === 'active' && !user.email_confirmed_at ? 'Unconfirmed' : user.state}</span></td>
         <td><button className="admin-button admin-button-quiet" type="button" disabled={saving} onClick={() => chooseUser(user.id)}>Review</button></td>
-      </tr>)}</tbody></table>{!users?.users?.length && <p className="admin-empty">No users found on this page.</p>}</div>
-    <div className="admin-pager"><button className="admin-button admin-button-quiet" disabled={(users?.page ?? 1) <= 1} onClick={() => onPage((users?.page ?? 1) - 1)}>Previous</button><span>Page {users?.page ?? 1}</span><button className="admin-button admin-button-quiet" disabled={(users?.users?.length ?? 0) < (users?.per_page ?? 25)} onClick={() => onPage((users?.page ?? 1) + 1)}>Next</button></div>
-
+    </>}</DataTable>
     {selectedId && <section className="admin-review" aria-label="Account review">
       <div className="admin-review-heading"><h2>Account review</h2><button className="admin-button admin-button-quiet" type="button" onClick={() => loadReview(selectedId)} disabled={loading}>Refresh evidence</button></div>
       {loading && <p>Loading evidence…</p>}
       {error && <p className="admin-message is-error" role="alert">{error}</p>}
       {notice && <p className="admin-message" role="status">{notice}</p>}
       {review && <>
-        <p><strong>{review.user.email || review.user.id}</strong> · Current state: <strong>{review.state}</strong></p>
+        <p><strong>{review.user.email || 'No email'}</strong> · Current state: <strong>{review.state}</strong></p>
         {review.restriction && <p className="admin-current-reason">Current reason: {review.restriction.reason}</p>}
         <div className="admin-evidence-grid">
           <div><h3>Security events</h3>{review.security_events.length ? review.security_events.map((row) => <p key={row.id}>{row.event_type} · {row.feature || 'account'} <small>{dateLabel(row.created_at)}</small>{row.details?.reason && <small>{row.details.reason}</small>}</p>) : <p>No recorded security events.</p>}</div>

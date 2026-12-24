@@ -1,3 +1,4 @@
+import { dateLabel } from '../../lib/dateLabel'
 import { useEffect, useRef } from 'react'
 import { ticketReceipts } from './supportService'
 import './ticketConversation.css'
@@ -76,9 +77,7 @@ export default function TicketConversation({ messages, viewer, original, typing,
       return <article key={item.id} data-incoming={incoming ? item.id : undefined} className={mine ? 'ticket-bubble is-mine' : 'ticket-bubble'}>
         <strong>{mine ? 'You' : item.sender === 'admin' ? 'Career OS support' : 'User'}</strong>
         <p dir="auto">{item.message}</p>
-        <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString(undefined, {
-          month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-        })}{mine && <Receipt status={item.receipt === 'seen' ? 'seen' : receipts?.[item.id] ?? item.receipt} />}</time>
+        <time dateTime={item.created_at}>{dateLabel(item.created_at, true)}{mine && <Receipt status={item.receipt === 'seen' ? 'seen' : receipts?.[item.id] ?? item.receipt} />}</time>
       </article>
     })}
     <div className="ticket-typing" role="status">

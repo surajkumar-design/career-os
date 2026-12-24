@@ -1,50 +1,63 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { supabase } from '../../supabaseClient'
+import { dateLabel } from '../../lib/dateLabel'
+import { usePreferences } from '../settings/preferences'
+import DataTable from '../../components/DataTable'
+import { localPage } from './applicationPageData'
+import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import Brand from '../../components/Brand'
 import ApplicationForm from './ApplicationForm'
 import { applicationStatuses } from './applicationService'
 import { useApplications } from './useApplications'
 import './applications.css'
 
-const ApplicationCard = memo(function ApplicationCard({ application, onEdit, onDelete }) {
-  const status = applicationStatuses.find((item) => item.value === application.status)
-  return (
-    <article className="application-card">
-      <div className="application-card-main">
-        <div className="application-company-mark" aria-hidden="true">{application.company.slice(0, 1).toUpperCase()}</div>
-        <div className="application-info">
-          <div className="application-title-row">
-            <h3>{application.role}</h3>
-            <span className={'status-pill status-' + application.status}>{status?.label ?? application.status}</span>
-          </div>
-          <p className="application-company">{application.company}{application.location ? ' · ' + application.location : ''}</p>
-          <div className="application-meta">
-            {application.applied_at && <span>Applied {new Date(application.applied_at + 'T00:00:00').toLocaleDateString()}</span>}
-            {application.job_url && <a href={application.job_url} target="_blank" rel="noreferrer">View job posting ↗</a>}
-          </div>
-          {application.notes && <p className="application-notes">{application.notes}</p>}
-        </div>
-      </div>
+function StatusHistory({ id }) {
+  const [history, setHistory] = useState([])
+  const [error, setError] = useState(false)
+  async function load(event) {
+    if (!event.currentTarget.open) return
+    const { data, error } = await supabase.from('application_history').select('id,previous_status,status,changed_at')
+      .eq('application_id', id).order('changed_at', { ascending: false })
+    setError(Boolean(error))
+    setHistory(data ?? [])
+  }
+  return <details onToggle={load}><summary>History</summary>
+    {error ? <small>Could not load history.</small> : history.length ? history.map(item =>
+      <small key={item.id}>{item.previous_status || 'Added'} to {item.status} - {dateLabel(item.changed_at)}</small>
+    ) : <small>No recorded changes.</small>}
+  </details>
+}
+
+function ApplicationCells({ application, onEdit, onDelete }) {
+  const status = applicationStatuses.find(item => item.value === application.status)
+  return <>
+    <td><strong>{application.role}</strong>
+      {application.job_url && <small><a href={application.job_url} target="_blank" rel="noreferrer">View job posting</a></small>}
+      {application.notes && <details><summary>Notes</summary><p className="application-notes">{application.notes}</p></details>}
+    </td>
+    <td>{application.company}<small>{application.location}</small></td>
+    <td><span className={'status-pill status-' + application.status}>{status?.label ?? application.status}</span><StatusHistory id={application.id} /></td>
+    <td>{application.applied_at ? new Date(application.applied_at + 'T00:00:00').toLocaleDateString() : '-'}</td>
+    <td>
       <div className="application-actions">
-        <Link className="text-button" to={'/applications/' + application.id + '/preparation'}>Interview prep</Link>
+        <Link className="text-button" to={'/schedule?job=' + application.id}>Interviews</Link>
+        <Link className="text-button" to={'/preparation?job=' + application.id}>Interview prep</Link>
         <Link className="text-button" to={'/applications/' + application.id + '/interview'}>Mock interview</Link>
         <Link className="text-button" to={'/applications/' + application.id + '/match'}>Resume match</Link>
         <button className="text-button" type="button" onClick={() => onEdit(application)}>Edit</button>
         <button className="text-button delete-button" type="button" onClick={() => onDelete(application)}>Delete</button>
       </div>
-    </article>
-  )
-})
+    </td>
+  </>
+}
 
 export default function ApplicationsPage({ user, auth }) {
   const { applications, loading, error, notice, saving, save, remove, clearMessages } = useApplications(user.id)
-  const [filter, setFilter] = useState('all')
   const [form, setForm] = useState(null)
   const [formOpen, setFormOpen] = useState(false)
-  const filtered = useMemo(
-    () => filter === 'all' ? applications : applications.filter((item) => item.status === filter),
-    [applications, filter],
-  )
+  const [page, setPage] = useState(1)
+  const { settings } = usePreferences()
+  const [query, setQuery] = useState({ per_page: settings.page_size })
+  const table = useMemo(() => localPage(applications, query, page), [applications, query, page])
   const { activeCount, offerCount } = useMemo(() => ({
     activeCount: applications.filter((item) => ['applied', 'interviewing'].includes(item.status)).length,
     offerCount: applications.filter((item) => item.status === 'offer').length,
@@ -56,19 +69,11 @@ export default function ApplicationsPage({ user, auth }) {
     setFormOpen(true)
   }, [clearMessages])
   const removeApplication = useCallback((application) => {
-    if (window.confirm('Delete the ' + application.role + ' application at ' + application.company + '?')) remove(application.id)
+    if (window.confirm('Delete the ' + application.role + ' application at ' + application.company + ' and its scheduled interviews and status history?')) remove(application.id)
   }, [remove])
 
   return (
     <main className="dashboard-shell">
-      <header className="dashboard-topbar">
-        <Brand />
-        <div className="dashboard-account">
-          <span className="dashboard-user-email">{user.email}</span>
-          <Link className="text-button" to="/support">Support</Link>
-          <button className="text-button" type="button" onClick={auth.signOut} disabled={auth.busy}>{auth.busy ? 'Signing out…' : 'Sign out'}</button>
-        </div>
-      </header>
       <section className="dashboard-content">
         <div className="dashboard-heading-row">
           <div>
@@ -88,26 +93,23 @@ export default function ApplicationsPage({ user, auth }) {
         </div>
         <div className="applications-toolbar">
           <div><h2>Your opportunities</h2><span>{applications.length === 1 ? '1 application' : applications.length + ' applications'}</span></div>
-          <label className="filter-control">Show
-            <select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter applications by status">
-              <option value="all">All statuses</option>
-              {applicationStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
-            </select>
-          </label>
         </div>
         {loading ? (
           <div className="dashboard-empty"><span className="loading-mark">C</span><p>Loading your applications…</p></div>
-        ) : filtered.length === 0 ? (
+        ) : applications.length === 0 ? (
           <div className="dashboard-empty">
             <span className="empty-icon" aria-hidden="true">↗</span>
-            <h3>{filter === 'all' ? 'Your next opportunity starts here.' : 'No applications with this status yet.'}</h3>
-            <p>{filter === 'all' ? 'Add a role you’re considering or have already applied for.' : 'Choose another status or add an application to your list.'}</p>
-            {filter === 'all' && !error && <button className="primary-button" type="button" onClick={() => openForm()}>Add your first application</button>}
+            <h3>Your next opportunity starts here.</h3>
+            <p>Add a role you are considering or have already applied for.</p>
+            {!error && <button className="primary-button" type="button" onClick={() => openForm()}>Add your first application</button>}
           </div>
         ) : (
-          <div className="application-list">
-            {filtered.map((application) => <ApplicationCard key={application.id} application={application} onEdit={openForm} onDelete={removeApplication} />)}
-          </div>
+          <DataTable filters={[['status', 'Status', applicationStatuses.map(item => item.value)]]}
+            label="Applications"  dateLabel="Applied" placeholder="Search company, role or notes" data={table}
+            onChange={(next, options) => { setPage(next); setQuery(options) }}
+            columns={[['Role', 'role'], ['Company', 'company'], ['Status', 'status'], ['Applied', 'applied_at'], ['Actions']]}>
+            {application => <ApplicationCells application={application} onEdit={openForm} onDelete={removeApplication} />}
+          </DataTable>
         )}
       </section>
       <footer className="dashboard-footer"><span>© {new Date().getFullYear()} Career OS</span><span>Your next move, at your pace.</span></footer>

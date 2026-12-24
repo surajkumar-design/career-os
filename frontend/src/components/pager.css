@@ -1,0 +1,4 @@
+.record-pager { display:flex; justify-content:center; align-items:center; gap:14px; margin:20px 0; font-size:.875rem; flex-wrap:wrap }
+.record-pager button { background:white; color:#205040; border:1px solid #c7d7ce; padding:9px 15px; border-radius:9px; font:inherit; font-weight:600; cursor:pointer }
+.record-pager button:hover:enabled { background:#e6f3eb }
+.record-pager button:disabled { opacity:.5; cursor:default }

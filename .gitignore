@@ -26,3 +26,4 @@ htmlcov/
 Thumbs.db
 *.log
 backend/reminders.sqlite3*
+supabase/.temp/

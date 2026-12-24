@@ -22,6 +22,7 @@ class ReminderTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(os.environ, SUPPORT_REMINDER_DB=folder + "/test.sqlite3"))
         self.clock = self.enterContext(patch.object(reminders, "time"))
         self.send = self.enterContext(patch.object(reminders, "notify_support_reply"))
+        self.preference = self.enterContext(patch.object(reminders, "request_admin", return_value=True))
         self.latest = self.enterContext(patch.object(reminders, "table_rows", return_value=[{
             "sender": "admin", "created_at": stamp(0),
             "support_requests": {"contact_email": "test@example.com"},
@@ -31,6 +32,13 @@ class ReminderTests(unittest.IsolatedAsyncioTestCase):
     async def scan(self, now):
         self.clock.time.return_value = now
         await reminders.dispatch_due()
+
+    async def test_opted_out_recipient_skips_pending_email(self):
+        self.preference.return_value = False
+        await self.scan(900)
+        self.preference.return_value = True
+        await self.scan(1000)
+        self.send.assert_not_called()
 
     async def test_one_per_unread_conversation(self):
         reminders.record(ID, stamp(600), unread=True)

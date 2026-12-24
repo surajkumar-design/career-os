@@ -112,3 +112,23 @@ The coverage percentage measures recognized skill mentions only. It does not ver
 Run `npm run lint` and `npm run build` from the frontend directory.
 
 Application pages use client-side routes. Sign-in is public. Application routes require an active Supabase session. Feature pages are loaded on demand.
+
+## Daily AI controls and pagination
+
+Apply `supabase/migrations/20261223000100_ai_controls_and_admin_pages.sql` once after the earlier migrations, before updating FastAPI and the frontend together. Mock interviews require the server Supabase secret and a successful reservation. Admin support, audit and usage APIs now return paged objects with rows, page and has_more.
+
+In Admin → Service settings, configure starts and total requests per user (defaults 5 and 30 per UTC day). A start is question zero. Each answer also uses one request. The existing ten-minute limit still applies. All admitted attempts count, including failures. The daily request cap covers continuations even if a client skips the first question.
+
+For estimates enter both USD rates per million tokens for the configured model. Zero rates disable pricing. A positive shared daily budget requires both rates. Prices apply prospectively. Update them when changing models. Admin → AI usage shows daily totals, per-user consumption and request history.
+
+The budget checks a conservative estimate based on serialized request bytes plus a framing allowance and maximum output. This can reject a call near the cap. Reported token counts replace the reservation at the original rates. Missing counts or interrupted calls retain the reservation for that UTC day. Earlier unpriced calls are excluded from spend. These estimates do not account for provider discounts, fees or other applications using the API key.
+
+## Personal settings
+
+Apply the user_settings migration after the AI controls migration, before deploying the frontend and the support reminder worker. The protected workspace loads settings for the signed-in account. The profile, workspace appearance, notification switches and default interview focus persist in Supabase. Supabase Auth handles sign-in email changes, password reset links and session revocation.
+
+The usage panel reads only the caller's daily usage, limits and reset time. The support worker checks the verified recipient's email preference before sending a delayed reply reminder. SMTP configuration is still required. Follow-ups and saved interview recaps sync in separate tables. Existing local entries can be imported from their respective pages.
+
+## Scheduled interviews
+
+[Configure the optional read-only Google Calendar integration](docs/google-calendar.md). Manual interview entry, multiple rounds, application status history and private feedback work independently of Google. Apply both calendar migrations after user settings. The API must be running for Google sync and opt-in interview email reminders.

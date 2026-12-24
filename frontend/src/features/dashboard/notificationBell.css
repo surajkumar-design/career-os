@@ -1,0 +1,44 @@
+.bell-wrap { position:relative; flex:none }
+.bell-bridge { position:absolute; z-index:50; top:100%; right:0; width:min(385px, calc(100vw - 32px)); padding-top:9px }
+.bell-panel { display:flex; flex-direction:column; max-height:calc(100dvh - 92px); overflow:hidden; border:1px solid var(--ws-line); border-radius:16px; background:var(--ws-card); box-shadow:0 12px 38px #112f2526 }
+.bell-head,.bell-item { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:15px 17px; border-bottom:1px solid var(--ws-line) }
+.bell-head { flex-wrap:wrap; gap:6px }
+.bell-head b { font-size:15px }
+.bell-head small { margin-left:5px; font-weight:500; color:var(--ws-muted) }
+.bell-head button,.bell-all { color:var(--ws-link); background:none; border:none; padding:0; font-family:inherit; line-height:1.5; font-size:12px; font-weight:600 }
+.bell-panel p { margin:0; padding:20px 17px; color:var(--ws-muted); font-size:13px }
+.bell-list { overflow-y:auto; overscroll-behavior:contain }
+.bell-panel a { text-decoration:none }
+.bell-item { color:var(--ws-muted); font-size:14px; line-height:1.45; overflow-wrap:anywhere }
+.bell-item span small { display:block; margin-top:4px; color:var(--ws-muted); font-size:12px; font-weight:400 }
+.bell-item>small { flex:none; font-size:11px }
+.bell-item[data-unread=true] { background:var(--ws-soft); color:var(--ws-ink); font-weight:650; box-shadow:inset 3px 0 var(--ws-link) }
+.bell-item[data-unread=true]>small { color:var(--ws-link) }
+.bell-all { text-align:center; padding:14px }
+.bell-panel :is(a,button):hover { text-decoration:underline }
+.bell-panel :focus-visible { outline:2px solid var(--ws-link); outline-offset:-3px }
+@media(max-width:540px) { .bell-bridge { position:fixed; top:48px; right:16px } }
+
+
+.header-menus { display:flex; gap:inherit; align-items:center }
+.header-menus .ws-avatar { color:var(--ws-link); background:var(--ws-soft); font-weight:700 }
+[data-menu=account] .bell-bridge { width:min(270px, calc(100vw - 32px)) }
+.account-panel { overflow-y:auto; padding:6px }
+.account-panel .bell-head { display:grid; padding:12px; margin-bottom:4px; overflow-wrap:anywhere }
+.account-panel .bell-head small { margin:0 }
+.account-panel a,.account-panel button { display:flex; gap:12px; align-items:center; padding:11px 12px; border:0; background:none; border-radius:9px; font-size:14px; color:var(--ws-ink) }
+.account-panel button { color:#ae4034; margin-top:5px; border-top:1px solid var(--ws-line); border-radius:0 }
+.ws-dark .account-panel button { color:#ffb1a5 }
+.account-panel :is(a,button):hover { background:var(--ws-soft); text-decoration:none }
+.inbox .ws-switch { background:var(--ws-soft); flex-wrap:wrap }
+.inbox-row { display:flex; align-items:center; flex-wrap:wrap; margin-top:12px; border:1px solid var(--ws-line); border-radius:11px; overflow:hidden }
+.inbox-row[data-unread=true] { background:var(--ws-soft); box-shadow:inset 3px 0 var(--ws-link) }
+.inbox-row a.bell-item { flex:1 1 270px; min-width:0; border:0; color:var(--ws-muted); font-weight:400; font-size:14px; box-shadow:none }
+.inbox-row a[data-unread=true] { color:var(--ws-ink); font-weight:650 }
+.inbox-actions { display:flex; flex-wrap:wrap; gap:14px; padding:13px 17px }
+.inbox-actions:empty { display:none }
+.inbox .ws-link { font-size:13px }
+@media(max-width:540px) {
+  .inbox.ws-card { padding:14px }
+  .inbox .ws-switch button { padding:7px }
+}

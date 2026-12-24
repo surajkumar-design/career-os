@@ -52,7 +52,7 @@ export default function AccountRecoveryPage() {
       if (sessionError || !data.session?.access_token) throw new Error('Open the fresh sign-in link from your email first.')
       await completeRecovery(data.session.access_token, challenge)
       window.localStorage.removeItem(recoveryStorageKey)
-      navigate('/applications', { replace: true })
+      navigate('/dashboard', { replace: true })
     } catch (problem) { setError(problem.message) }
     finally { setBusy(false) }
   }

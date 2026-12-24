@@ -100,7 +100,7 @@ def interview_model() -> str:
     return os.getenv("OPENAI_MODEL") or "gpt-6-luna"
 
 
-async def generate_interview_turn(request: InterviewTurnRequest, usage: dict) -> InterviewTurnResponse:
+def prepare_interview(request: InterviewTurnRequest) -> tuple[str, dict]:
     if request.question_number == 0 and request.history:
         raise HTTPException(status_code=422, detail="A new interview must start with an empty history.")
     if request.question_number > 0:
@@ -133,6 +133,10 @@ async def generate_interview_turn(request: InterviewTurnRequest, usage: dict) ->
             },
         },
     }
+    return api_key, body
+
+
+async def generate_interview_turn(request: InterviewTurnRequest, usage: dict, api_key: str, body: dict) -> InterviewTurnResponse:
     try:
         async with httpx.AsyncClient(timeout=45) as client:
             response = await client.post(

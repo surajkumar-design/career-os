@@ -24,7 +24,15 @@ function unwrap({ data, error }) {
 
 export async function listApplications() {
   const supabase = await getSupabase()
-  return unwrap(await supabase.from('job_applications').select(fields).order('created_at', { ascending: false }))
+  const rows = []
+  const batch = 500
+  while (true) {
+    const result = await supabase.from('job_applications').select(fields, { count: 'exact' })
+      .order('created_at', { ascending: false }).order('id').range(rows.length, rows.length + batch - 1)
+    const items = unwrap(result)
+    rows.push(...items)
+    if (!items.length || rows.length >= result.count) return rows
+  }
 }
 
 export async function saveApplication(form, id) {

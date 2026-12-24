@@ -1,0 +1,46 @@
+.career-grid { min-width:0; max-width:100%; border:1px solid #dbe3dc; border-radius:16px; background:white; color:#243c32; font-size:.875rem; overflow:hidden }
+.grid-tools,.grid-footer,.grid-tools form,.grid-tools label { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+.grid-tools,.grid-footer { justify-content:space-between; padding:16px 20px; color:#52665b }
+.grid-tools input,.career-grid select { min-width:0; border:1px solid #ccd9d0; border-radius:8px; padding:9px; font:inherit; background:white; color:inherit }
+.grid-tools input { width:250px; max-width:100%; flex:1 }
+.grid-tools button { background:#205040; color:white; font:inherit; padding:10px 16px; border:0; border-radius:8px; cursor:pointer }
+.grid-scroll { overflow:auto }
+.career-grid table { width:100%; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums }
+.career-grid th,.career-grid td { padding:14px 16px; border-block:1px solid #e5ebe5; line-height:1.45 }
+.career-grid th { background:#f2f6f1; font-size:.79rem; white-space:nowrap; color:#385146 }
+.career-grid th button { font:inherit; color:inherit; border:none; background:none; padding:4px 0; cursor:pointer }
+.career-grid th span { color:#81958a }
+.career-grid th[aria-sort] span { color:#086944 }
+.grid-apply { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-width:120px }
+.grid-spinner { width:15px; height:15px; border:2px solid #ffffff65; border-top-color:white; border-radius:50%; animation:grid-spin .7s linear infinite }
+.grid-loading { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.career-grid table[inert] { opacity:.55 }
+@keyframes grid-spin { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion:reduce) { .grid-spinner { animation:none } }
+.career-grid tbody tr:hover { background:#f9fbf6 }
+.career-grid td { max-width:360px; overflow-wrap:anywhere }
+.career-grid td:first-child { color:#687e73; width:64px }
+.career-grid td small { display:block; color:#5d7167; margin-top:4px; min-width:135px }
+.career-grid td code { white-space:pre-wrap; font-size:.8rem }
+.career-grid summary { cursor:pointer; margin-top:4px }
+.career-grid .application-actions { display:flex; flex-flow:row wrap; justify-content:flex-start; gap:8px 14px; min-width:210px; padding:0; border:0 }
+.career-grid .application-actions .text-button { font-size:.8rem; white-space:nowrap; width:auto }
+.career-grid .record-pager { margin:0 }
+@media(max-width:640px) {
+  .grid-tools,.grid-footer { padding:12px; justify-content:center }
+  .grid-tools form { width:100% }
+  .career-grid td,.career-grid th { padding:12px }
+}
+
+.grid-tools { align-items:flex-end; justify-content:flex-start; gap:16px }
+.grid-tools .grid-filters { flex:1 1 auto; min-width:0; align-items:flex-end }
+.grid-tools label { display:grid; gap:5px; font-size:.8rem; font-weight:600 }
+.grid-tools input,.grid-tools select { height:40px; width:auto; font-weight:400; font-size:.875rem; min-width:0; flex:none }
+.grid-filters label:first-child { flex:1 1 175px; min-width:0 }
+.grid-tools button { height:40px }
+.grid-tools .grid-clear { background:#eff4ef; color:#24543d }
+@media(max-width:640px) {
+  .grid-tools .grid-filters { flex-basis:100% }
+  .grid-filters label { flex:1 1 130px; min-width:0 }
+  .grid-filters label:first-child { flex-basis:100% }
+}

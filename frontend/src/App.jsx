@@ -12,6 +12,9 @@ const AuthPage = lazy(() => import('./features/auth/AuthPage'))
 const OAuthCallbackPage = lazy(() => import('./features/auth/OAuthCallbackPage'))
 const ForgotPasswordPage = lazy(() => import('./features/auth/RecoveryPages').then((module) => ({ default: module.ForgotPasswordPage })))
 const ResetPasswordPage = lazy(() => import('./features/auth/RecoveryPages').then((module) => ({ default: module.ResetPasswordPage })))
+const SettingsProvider = lazy(() => import('./features/settings/SettingsProvider'))
+const CalendarCallback = lazy(() => import('./features/schedule/CalendarCallback'))
+const Workspace = lazy(() => import('./features/dashboard/Workspace'))
 const ApplicationsPage = lazy(() => import('./features/applications/ApplicationsPage'))
 const AdminPage = lazy(() => import('./features/admin/AdminPage'))
 const AdminLoginPage = lazy(() => import('./features/admin/AdminLoginPage'))
@@ -71,7 +74,7 @@ function ProtectedRoute() {
       <button className="secondary-button" type="button" onClick={() => auth.signOut()}>Sign out</button>
     </div></main>
   }
-  return <>{warnings.length > 0 && <div className="account-warning" role="status"><strong>Account warning</strong><p>{warnings[0].reason}</p><Link to="/support">Contact support if you think this is incorrect.</Link></div>}<Outlet /></>
+  return <SettingsProvider key={userId} user={user}>{warnings.length > 0 && <div className="account-warning" role="status"><strong>Account warning</strong><p>{warnings[0].reason}</p><Link to="/support">Contact support if you think this is incorrect.</Link></div>}<Outlet /></SettingsProvider>
 }
 
 function AdminProtectedRoute() {
@@ -110,7 +113,7 @@ function PublicRoute() {
   const location = useLocation()
   const { user, checking, busy } = auth
   if (checking || (user && busy)) return <RouteLoading />
-  if (user) return <Navigate to={location.state?.from?.pathname ?? '/applications'} replace />
+  if (user) return <Navigate to={location.state?.from?.pathname ?? '/dashboard'} replace />
   return <AuthPage auth={auth} />
 }
 
@@ -141,7 +144,7 @@ function PasswordResetRoute() {
 function HomeRoute() {
   const { user, checking } = useAuth()
   if (checking) return <RouteLoading />
-  return <Navigate to={user ? '/applications' : '/auth'} replace />
+  return <Navigate to={user ? '/dashboard' : '/auth'} replace />
 }
 
 function ApplicationRoute() {
@@ -203,7 +206,11 @@ export default function App() {
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/admin" element={<AdminProtectedRoute />} />
         <Route element={<ProtectedRoute />}>
-          <Route path="/applications" element={<ApplicationsRoute />} />
+          <Route path="/calendar/callback" element={<CalendarCallback user={user} />} />
+          {['dashboard', 'schedule', 'preparation', 'applications', 'resumes', 'analyzer', 'interviews', 'reminders', 'notifications', 'settings'].map(path =>
+            <Route key={path} path={path} element={<Workspace key={user?.id} user={user} section={path}>
+              {path === 'applications' && <ApplicationsRoute />}
+            </Workspace>} />)}
           <Route path="/applications/:applicationId" element={<ApplicationRoute />}>
             <Route index element={<Navigate to="match" replace />} />
             <Route path="match" element={<MatchRoute />} />
@@ -211,7 +218,7 @@ export default function App() {
             <Route path="interview" element={<InterviewRoute />} />
           </Route>
         </Route>
-        <Route path="*" element={<Navigate to={user ? '/applications' : '/auth'} replace />} />
+        <Route path="*" element={<Navigate to={user ? '/dashboard' : '/auth'} replace />} />
       </Routes>
     </Suspense>
   )

@@ -70,7 +70,7 @@ export default function SupportPage({ user }) {
   }
 
   return <main className="support-shell">
-    <header className="support-topbar"><Brand /><Link to={user ? '/applications' : '/auth'}>← Back</Link></header>
+    <header className="support-topbar"><Brand /><Link to={user ? '/dashboard' : '/auth'}>← Back</Link></header>
     <section className="support-card">
       <p className="form-kicker">Career OS support</p>
       <h1>How can we help?</h1>

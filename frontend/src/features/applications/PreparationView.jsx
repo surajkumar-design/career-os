@@ -31,7 +31,7 @@ export default function PreparationView({ application }) {
     <main className="dashboard-shell preparation-page">
       <header className="dashboard-topbar">
         <Brand onClick={confirmNavigation} />
-        <Link className="text-button" to="/applications" onClick={confirmNavigation}>← Applications</Link>
+        <Link className="text-button" to={'/preparation?job=' + application.id} onClick={confirmNavigation}>← Interview preparation</Link>
       </header>
       <div className="preparation-content">
         <div className="match-intro">

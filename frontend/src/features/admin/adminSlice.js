@@ -1,13 +1,17 @@
+import { adminPageData, tableParams } from './adminPageData'
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { adminService } from './adminService'
 
-export const loadAdminSection = createAsyncThunk('admin/loadSection', async ({ section, search = '', page = 1 }) => {
-  if (section === 'users') return adminService.users(search, page)
-  if (section === 'support') return adminService.support()
+export const loadAdminSection = createAsyncThunk('admin/loadSection', async ({ section, page = 1, daily = false, query = {} }) => {
+  if (['users', 'support', 'usage', 'audit'].includes(section)) {
+    const params = tableParams(query, page, daily)
+    if (section === 'users') params.set('date_field', 'last_sign_in_at')
+    const payload = await adminService[section](params)
+    const result = section === 'users' ? { ...payload, rows: payload.users } : adminPageData(payload, page)
+    return { ...result, query }
+  }
   if (section === 'features') return adminService.features()
   if (section === 'settings') return adminService.settings()
-  if (section === 'usage') return adminService.usage()
-  if (section === 'audit') return adminService.audit()
   return adminService.overview()
 })
 
@@ -27,9 +31,9 @@ const adminSlice = createSlice({
       .addCase(verifyAdmin.pending, (state) => { state.verifying = true })
       .addCase(verifyAdmin.fulfilled, (state) => { state.verifying = false; state.isAdmin = true })
       .addCase(verifyAdmin.rejected, (state) => { state.verifying = false; state.isAdmin = false })
-      .addCase(loadAdminSection.pending, (state) => { state.loading = true; state.error = '' })
-      .addCase(loadAdminSection.fulfilled, (state, action) => { state.loading = false; state.data[action.meta.arg.section] = action.payload })
-      .addCase(loadAdminSection.rejected, (state, action) => { state.loading = false; state.error = action.error.message || 'Could not load admin data.' })
+      .addCase(loadAdminSection.pending, (state, action) => { state.requestId = action.meta.requestId; state.loading = true; state.error = '' })
+      .addCase(loadAdminSection.fulfilled, (state, action) => { if (state.requestId !== action.meta.requestId) return; state.loading = false; state.data[action.meta.arg.section] = action.payload })
+      .addCase(loadAdminSection.rejected, (state, action) => { if (state.requestId !== action.meta.requestId) return; state.loading = false; state.error = action.error.message || 'Could not load admin data.' })
   },
 })
 

@@ -11,10 +11,10 @@ from pathlib import Path
 from fastapi import HTTPException
 
 if __package__:
-    from .admin_service import table_rows
+    from .admin_service import request_admin, table_rows
     from .notifications import notify_support_reply
 else:
-    from admin_service import table_rows
+    from admin_service import request_admin, table_rows
     from notifications import notify_support_reply
 
 
@@ -80,6 +80,11 @@ async def dispatch_due():
                 continue
             address = (row.get("support_requests") or {}).get("contact_email")
             if not address:
+                continue
+            enabled = await request_admin("POST", "/rest/v1/rpc/support_email_enabled", body={"address": address})
+            if enabled is not True:
+                if enabled is False:
+                    record(ticket, row["created_at"], unread=False)
                 continue
             # Claim only if no receipt, reply or other worker won the race.
             with closing(database()) as db, db:

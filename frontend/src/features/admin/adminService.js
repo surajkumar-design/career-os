@@ -37,11 +37,11 @@ export const adminService = {
     return Boolean(data?.user_id)
   },
   overview: () => request('/overview'),
-  users: (search, page = 1) => request(`/users?search=${encodeURIComponent(search)}&page=${page}`),
+  users: (query) => request(`/users?${query}`),
   reviewUser: (id) => request(`/users/${encodeURIComponent(id)}/review`),
   setRestriction: (id, values) => request(`/users/${encodeURIComponent(id)}/restriction`, { method: 'PATCH', body: values }),
   warnUser: (id, values) => request(`/users/${encodeURIComponent(id)}/warning`, { method: 'POST', body: values }),
-  support: (status = '') => request(`/support-requests${status ? `?status=${status}` : ''}`),
+  support: (query) => request(`/support-requests?${query}`),
   updateSupport: (id, values) => request(`/support-requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: values }),
   supportMessages: (id) => request(`/support-requests/${encodeURIComponent(id)}/messages`),
   receipts: (id, ids, status) => request(`/support-requests/${encodeURIComponent(id)}/receipts`, { method: 'POST', body: { ids, status } }),
@@ -50,6 +50,6 @@ export const adminService = {
   setFeature: (key, enabled) => request(`/features/${encodeURIComponent(key)}`, { method: 'PATCH', body: { enabled } }),
   settings: () => request('/settings'),
   updateSettings: (values) => request('/settings', { method: 'PATCH', body: values }),
-  usage: () => request('/usage'),
-  audit: () => request('/audit'),
+  usage: (query) => request(`/usage?${query}`),
+  audit: (query) => request(`/audit?${query}`),
 }

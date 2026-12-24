@@ -80,3 +80,7 @@
   .report-heading { align-items: flex-start; }
   .evidence-card p { flex-direction: column; gap: 2px; }
 }
+.readability-item .readability-example { white-space:pre-wrap; border-left:3px solid #598c68; background:white; padding:9px 13px; overflow-wrap:anywhere }
+.readability-example strong { display:block; color:#246044 }
+.readability-evidence { overflow-wrap:anywhere }
+.readability-item-heading { flex-wrap:wrap }

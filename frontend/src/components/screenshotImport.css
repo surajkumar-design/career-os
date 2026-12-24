@@ -1,0 +1,10 @@
+.jd-import { display:grid; gap:10px; min-width:0; padding:18px; margin:0 0 18px; background:#f7faf7; border:1px solid #dce7dd; border-radius:11px; color:#354f40; font-size:13px }
+.jd-import label { display:grid; gap:8px; min-width:0; font-weight:650 }
+.jd-import input { width:100%; min-width:0; font-weight:400; font-size:13px }
+.jd-import small { font-size:12px; line-height:1.55; color:#52695b }
+.jd-import label textarea { width:100%; min-height:190px; font-weight:400; font-size:14px; line-height:1.55; padding:12px; resize:vertical; background:#fff; color:#263e30; border:1px solid #bdd1c3; border-radius:8px }
+.jd-import [role=alert] { color:#9c302b }
+.jd-buttons { display:flex; flex-wrap:wrap; gap:8px }
+.jd-import button { background:white; color:#246044; border:1px solid #bdd1c3; border-radius:8px; padding:9px 13px; font-size:13px; font-weight:600 }
+.jd-buttons button:first-child { background:#246044; color:white }
+.jd-import button:disabled { opacity:.55 }

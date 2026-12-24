@@ -1,0 +1,56 @@
+.pref-layout { display:grid; grid-template-columns:210px minmax(0,1fr); gap:24px; align-items:start; max-width:1020px }
+.pref-layout nav { align-content:start }
+.pref-layout nav button { display:flex; align-items:center; gap:10px; background:transparent; color:var(--ws-muted); text-align:left; border:0; padding:13px; font-weight:550; border-radius:10px }
+.pref-layout nav button:hover,.pref-layout nav button[aria-current] { color:var(--ws-link); background:var(--ws-soft) }
+.pref-panel { display:grid; gap:22px; padding:clamp(18px,3vw,34px); grid-template-columns:minmax(0,1fr) }
+.pref-panel h2 { font-size:21px }
+.pref-panel fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:18px }
+.pref-panel legend { font-weight:600; margin-bottom:12px }
+.pref-panel label:not(.pref-item) { display:grid; gap:8px; min-width:0; font-size:13px; font-weight:600 }
+.pref-panel label :is(input:not([type=radio],[type=checkbox]),select) { width:100%; min-width:0; border:1px solid var(--ws-line); color:inherit; background:var(--ws-bg); font:inherit; font-weight:400; padding:12px; border-radius:9px }
+.pref-panel select { max-width:320px }
+.pref-panel :disabled { cursor:wait; opacity:.7 }
+.pref-panel button { flex-shrink:0 }
+.pref-fields,.pref-themes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
+.pref-fields label:last-child { grid-column:1/-1 }
+.pref-panel .pref-themes { grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.pref-panel .pref-themes label { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; text-transform:capitalize; cursor:pointer; padding:16px 5px; border-radius:10px; border:1px solid var(--ws-line) }
+.pref-themes label:has(:checked) { background:var(--ws-soft); color:var(--ws-link); border-color:var(--ws-link) }
+.pref-themes input { margin:0 }
+.pref-item,.pref-inline,.pref-identity,.pref-panel footer { display:flex; align-items:center; justify-content:space-between; gap:16px }
+.pref-item,.pref-panel footer { border-top:1px solid var(--ws-line); padding-top:18px }
+.pref-panel small,.pref-panel p { color:var(--ws-muted); font-weight:400; font-size:13px; display:block; line-height:1.6; margin-top:5px }
+.pref-panel input[role=switch] { appearance:none; padding:3px; width:42px; background:#83968d; border:0; border-radius:20px; flex:none; cursor:pointer }
+.pref-panel input[role=switch]::after { display:block; content:''; background:white; width:18px; height:18px; border-radius:50% }
+.pref-panel input[role=switch]:checked { background:#28815b }
+.pref-panel input[role=switch]:checked::after { transform:translateX(18px) }
+.pref-panel footer { margin-top:24px; justify-content:flex-end; flex-wrap:wrap }
+.pref-panel [role=status] { color:var(--ws-link) }
+.pref-panel [role=alert] { color:#b54338 }
+.ws-dark .pref-panel [role=alert] { color:#ffb2a9 }
+.pref-identity { background:var(--ws-bg); padding:16px; border-radius:12px; justify-content:flex-start }
+.pref-identity>span { flex:none; display:grid; place-items:center; background:#246044; color:white; font-size:22px; width:48px; height:48px; border-radius:50% }
+.pref-info { display:grid; grid-template-columns:auto minmax(0,1fr); gap:14px 24px; margin:0 }
+.pref-info dt { color:var(--ws-muted) }
+.pref-info dd { margin:0 }
+.pref-inline { align-items:end; flex-wrap:wrap }
+.pref-inline label { flex:1 1 220px }
+.pref-usage { display:grid; gap:16px }
+.pref-usage>div { padding:16px; border:1px solid var(--ws-line); border-radius:12px }
+.pref-usage span { float:right; color:var(--ws-muted) }
+.pref-usage progress { display:block; width:100%; margin-top:10px; accent-color:#39885e }
+.pref-panel .ws-link { justify-self:start }
+@media(max-width:1150px) {
+  .pref-layout { grid-template-columns:minmax(0,1fr); gap:14px }
+  .workspace .pref-layout nav { display:flex; flex-wrap:wrap }
+  .pref-layout nav button { padding:10px; font-size:13px }
+}
+@media(max-width:620px) {
+  .pref-fields,.pref-info { grid-template-columns:minmax(0,1fr) }
+  .pref-info { gap:6px }
+  .pref-info dd { margin-bottom:10px }
+  .pref-item:has(button) { flex-direction:column; align-items:start }
+  .pref-usage span { display:block; float:none; margin-top:6px }
+  .pref-themes svg { display:none }
+  .pref-panel .pref-themes label { padding:12px 2px; gap:4px }
+}

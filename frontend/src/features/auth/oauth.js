@@ -2,8 +2,8 @@ const returnPathKey = 'career-os-oauth-return-path'
 
 export function applicationReturnPath(location) {
   const pathname = location?.pathname || ''
-  if (!/^\/applications(?:\/|$)/.test(pathname) || pathname.includes('//') || pathname.includes('\\')) {
-    return '/applications'
+  if (!/^\/(?:applications(?:\/|$)|(?:dashboard|schedule|resumes|analyzer|interviews|reminders|notifications|settings)$)/.test(pathname) || pathname.includes('//') || pathname.includes('\\')) {
+    return '/dashboard'
   }
   return `${pathname}${location.search || ''}${location.hash || ''}`
 }

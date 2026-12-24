@@ -18,20 +18,20 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, Request, WebSocket, WebSocketDisconnect
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 if __package__:
-    from . import reminders
+    from . import reminders, calendar_sync
     from .matching import MatchReport, MatchRequest, analyze_match
-    from .interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn, interview_model
+    from .interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn, prepare_interview
     from .resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from .resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
     from .security import AuthenticatedUser, enforce_interview_rate_limit, enforce_support_rate_limit, require_authenticated_user, require_admin, require_product_access
     from .admin_service import account_state, audit, is_admin, log_security_event, request_admin, rpc, table_rows, runtime_controls, invalidate_runtime_controls
 else:
-    import reminders
+    import reminders, calendar_sync
     from matching import MatchReport, MatchRequest, analyze_match
-    from interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn, interview_model
+    from interviews import InterviewTurnRequest, InterviewTurnResponse, generate_interview_turn, prepare_interview
     from resume_readability import ReadabilityReport, ReadabilityRequest, analyze_readability
     from resume_extraction import MAX_FILE_BYTES, ResumeExtractionError, extract_resume
     from security import AuthenticatedUser, enforce_interview_rate_limit, enforce_support_rate_limit, require_authenticated_user, require_admin, require_product_access
@@ -42,15 +42,17 @@ load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 @asynccontextmanager
 async def lifespan(app):
-    worker = asyncio.create_task(reminders.run())
+    workers = [asyncio.create_task(reminders.run()), asyncio.create_task(calendar_sync.run())]
     try:
         yield
     finally:
-        worker.cancel()
-        await asyncio.gather(worker, return_exceptions=True)
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
 
 
 app = FastAPI(title="Career OS API", lifespan=lifespan)
+app.include_router(calendar_sync.router)
 origins = os.getenv(
     "CAREER_OS_ALLOWED_ORIGINS",
     "http://localhost:5173,http://127.0.0.1:5173",
@@ -118,25 +120,38 @@ async def interview_turn(
             await log_security_event(user.id, "rate_limit_reached", "mock_interviews")
             await _auto_lock_repeated_limit_abuse(user.id)
         raise
+    key, body = prepare_interview(request)
+    # Conservative estimate: serialized UTF-8 bytes plus framing allowance.
+    reservation = await request_admin("POST", "/rest/v1/rpc/reserve_interview", body={
+        "account": user.id, "model_name": body["model"], "is_start": request.question_number == 0,
+        "input_bound": len(json.dumps(body, ensure_ascii=False).encode()) + 512,
+        "output_bound": body["max_output_tokens"],
+    })
+    if not isinstance(reservation, dict) or not reservation.get("id"):
+        reason = reservation.get("limit") if isinstance(reservation, dict) else None
+        messages = {
+            "starts": "Daily interview start limit reached.",
+            "requests": "Daily interview request limit reached.",
+            "budget": "Insufficient daily AI budget for this request.",
+        }
+        if reason in messages:
+            raise HTTPException(429, messages[reason] + " Limits reset at midnight UTC.")
+        raise HTTPException(503, "Unable to check interview limits.")
     started = perf_counter()
-    usage = {"model": interview_model(), "input_tokens": 0, "output_tokens": 0}
+    usage = {"model": body["model"], "input_tokens": 0, "output_tokens": 0, "status": "error"}
     try:
-        response = await generate_interview_turn(request, usage)
-    except HTTPException:
-        await _log_ai_usage(user.id, "mock_interviews", "error", round((perf_counter() - started) * 1000), usage)
-        raise
-    await _log_ai_usage(user.id, "mock_interviews", "success", round((perf_counter() - started) * 1000), usage)
-    return response
-
-
-async def _log_ai_usage(user_id: str, feature: str, status: str, duration_ms: int, usage: dict) -> None:
-    try:
-        await request_admin("POST", "/rest/v1/ai_usage_events", body={
-            "user_id": user_id, "feature": feature, **usage,
-            "status": status, "duration_ms": max(0, duration_ms),
-        }, prefer="return=minimal")
-    except HTTPException:
-        pass
+        response = await generate_interview_turn(request, usage, key, body)
+        usage["status"] = "success"
+        return response
+    finally:
+        usage["duration_ms"] = round((perf_counter() - started) * 1000)
+        try:
+            await request_admin("PATCH", "/rest/v1/ai_usage_events",
+                                params={"id": f"eq.{reservation['id']}"}, body=usage, prefer="return=minimal")
+        except HTTPException:
+            # Keep the reservation if settlement is unavailable.
+            import logging
+            logging.exception("Interview settlement failed for %s", reservation["id"])
 
 
 async def _auto_lock_repeated_limit_abuse(user_id: str) -> None:
@@ -219,7 +234,22 @@ class EnabledUpdate(BaseModel):
     enabled: bool
 
 
+class AIControls(BaseModel):
+    starts: int = Field(ge=1, le=10000)
+    requests: int = Field(ge=1, le=100000)
+    input_rate: float = Field(ge=0, le=100000)
+    output_rate: float = Field(ge=0, le=100000)
+    budget: float = Field(ge=0, le=1000000)
+
+    @model_validator(mode="after")
+    def validate_rates(self):
+        if (self.budget or self.input_rate or self.output_rate) and not (self.input_rate and self.output_rate):
+            raise ValueError("Set both token rates before enabling cost tracking.")
+        return self
+
+
 class ServiceSettingUpdate(BaseModel):
+    ai_controls: AIControls | None = None
     maintenance_mode: bool | None = None
     interview_requests_per_10_minutes: int | None = Field(default=None, ge=1, le=120)
 
@@ -523,25 +553,106 @@ async def admin_overview(_admin: AuthenticatedUser = Depends(require_admin)):
     return result if isinstance(result, dict) else {}
 
 
-@app.get("/api/admin/users")
-async def admin_users(page: int = 1, per_page: int = 25, search: str = "",
-                      _admin: AuthenticatedUser = Depends(require_admin)):
-    page, per_page = max(page, 1), min(max(per_page, 1), 100)
-    if search.strip():
-        users = await request_admin("POST", "/rest/v1/rpc/admin_search_users", body={"search_term": search.strip()})
-        users = users[(page - 1) * per_page:page * per_page]
-    else:
-        result = await request_admin("GET", "/auth/v1/admin/users", params={"page": page, "per_page": per_page})
-        users = result.get("users", []) if isinstance(result, dict) else []
+class TableQuery:
+    def __init__(self, search: str = "", sort: str = "", descending: bool = False, per_page: int = 0,
+                 start_at: datetime | None = None, end_before: datetime | None = None,
+                 date_field: str = "created_at", category: str = "", priority: str = "",
+                 status: str = "", target_type: str = "", action: str = ""):
+        if any(dt and not dt.tzinfo for dt in (start_at, end_before)):
+            raise HTTPException(422, "Date filters require a time zone.")
+        if start_at and end_before and start_at >= end_before:
+            raise HTTPException(422, "End date must be on or after start date.")
+        self.start = start_at
+        self.end = end_before
+        self.date_field = date_field
+        self.choices = dict(category=category, priority=priority, status=status, target_type=target_type, action=action)
+        self.search = search.strip()[:120]
+        self.sort = sort
+        self.direction = "desc" if descending else "asc"
+        self.size = min(100, max(1, per_page)) if per_page else None
+
+    def filters(self, table):
+        fields = {
+            "support_requests": ("category", "priority", "status"),
+            "admin_audit_rows": ("target_type", "action"),
+            "admin_usage_rows": ("status",),
+        }
+        filters = {key: f"eq.{self.choices[key]}" for key in fields.get(table, ()) if self.choices[key]}
+        if table != "admin_daily_usage":
+            column = "last_sign_in_at" if table == "users" and self.date_field == "last_sign_in_at" else "created_at"
+            bounds = []
+            if self.start:
+                bounds.append("gte." + self.start.isoformat())
+            if self.end:
+                bounds.append("lt." + self.end.isoformat())
+            if bounds:
+                filters[column] = bounds
+        return filters
+
+    def order(self, allowed, default, tie="id.asc"):
+        column = f"{self.sort}.{self.direction}.nullslast" if self.sort in allowed else default
+        return f"{column},{tie}"
+
+
+async def counted_page(path, params, page, size, body=None):
+    page = max(1, page)
+    while True:
+        rows, total = await request_admin("POST" if body is not None else "GET", "/rest/v1/" + path,
+                                          params={**params, "offset": (page-1)*size, "limit": size},
+                                          body=body, prefer="count=exact")
+        pages = max(1, (total + size - 1) // size)
+        if page <= pages or not total:
+            return rows, {"page": min(page, pages), "per_page": size, "pages": pages,
+                          "total": total, "has_more": page < pages}
+        page = pages
+
+
+async def user_batch(query: TableQuery, page: int, size: int):
+    users, pagination = await counted_page("rpc/admin_search_users", {
+        **query.filters("users"),
+        "order": query.order({"email", "created_at", "last_sign_in_at"}, "created_at.desc"),
+    }, page, size, {"search_term": query.search})
     user_ids = [item["id"] for item in users if item.get("id")]
     restrictions = await table_rows("account_restrictions", params={
         "select": "user_id,state", "user_id": f"in.({','.join(user_ids)})",
     }) if user_ids else []
     states = {row["user_id"]: row["state"] for row in restrictions}
-    return {"users": [{"id": u.get("id"), "email": u.get("email"), "created_at": u.get("created_at"),
-                       "last_sign_in_at": u.get("last_sign_in_at"), "banned_until": u.get("banned_until"),
-                       "email_confirmed_at": u.get("email_confirmed_at"),
-                       "state": states.get(u.get("id"), "banned" if _auth_ban_active(u) else "active")} for u in users], "page": page, "per_page": per_page}
+    for user in users:
+        user["state"] = states.get(user["id"], "banned" if _auth_ban_active(user) else "active")
+    return users, pagination
+
+
+def displayed_state(user):
+    if user["state"] == "active" and not user.get("email_confirmed_at"):
+        return "unconfirmed"
+    return user["state"]
+
+
+@app.get("/api/admin/users")
+async def admin_users(page: int = 1, query: TableQuery = Depends(),
+                      state: Literal["", "active", "unconfirmed", "locked", "banned"] = "",
+                      _admin: AuthenticatedUser = Depends(require_admin)):
+    page, size = max(page, 1), query.size or 25
+    if not state:
+        users, pagination = await user_batch(query, page, size)
+    else:
+        # Auth and account restrictions live in separate tables. Match their
+        # combined display state before slicing the requested page.
+        matches = []
+        batch = 1
+        while True:
+            users, meta = await user_batch(query, batch, 100)
+            matches.extend(user for user in users if displayed_state(user) == state)
+            if not meta["has_more"]:
+                break
+            batch += 1
+        total = len(matches)
+        pages = max(1, (total + size - 1) // size)
+        page = min(page, pages)
+        users = matches[(page-1)*size:page*size]
+        pagination = {"total": total, "page": page, "pages": pages, "per_page": size, "has_more": page < pages}
+    fields = ("id", "email", "created_at", "last_sign_in_at", "banned_until", "email_confirmed_at", "state")
+    return {"users": [{key: user.get(key) for key in fields} for user in users], **pagination}
 
 
 @app.get("/api/admin/users/{target_id}/review")
@@ -639,6 +750,7 @@ async def admin_set_restriction(target_id: UUID, body: RestrictionUpdate,
         raise
     try:
         await audit(admin.id, f"user_{action}", "user", user_id, {
+            "previous": {"state": previous_state}, "state": body.state,
             "reason": body.reason.strip(), "evidence_type": body.evidence_type,
             "evidence_id": str(body.evidence_id) if body.evidence_id else None,
         })
@@ -667,7 +779,7 @@ async def admin_warn_user(target_id: UUID, body: WarningCreate, admin: Authentic
         "evidence_note": body.evidence_note.strip(), "evidence_type": body.evidence_type,
         "evidence_id": str(body.evidence_id),
     }, prefer="return=minimal")
-    await audit(admin.id, "user_warn", "user", user_id, {"evidence_type": body.evidence_type, "evidence_id": str(body.evidence_id)})
+    await audit(admin.id, "user_warn", "user", user_id, {"reason": body.reason.strip(), "evidence_type": body.evidence_type, "evidence_id": str(body.evidence_id)})
     return {"ok": True}
 
 
@@ -745,23 +857,58 @@ async def complete_account_recovery(body: RecoveryComplete, request: Request,
     return {"ok": True}
 
 
+TABLE_FIELDS = {
+    "support_requests": ("subject message contact_email category priority status", "created_at"),
+    "admin_audit_rows": ("action actor_email target_type target_label", "created_at"),
+    "admin_usage_rows": ("user_email feature model status", "duration_ms created_at input_tokens output_tokens estimated_usd reserved_usd"),
+    "admin_daily_usage": ("user_email", "requests starts input_tokens output_tokens estimated_usd reserved_usd"),
+}
+
+
+async def admin_page(table: str, page: int, query: TableQuery):
+    filters = query.filters(table)
+    size = query.size or 15
+    text_fields, other_fields = TABLE_FIELDS[table]
+    daily = table == "admin_daily_usage"
+    order = query.order(text_fields.split() + other_fields.split(),
+                        "requests.desc" if daily else "created_at.desc",
+                        "user_id.asc" if daily else "id.desc")
+    if query.search:
+        # Quote each PostgREST value so punctuation remains part of the search.
+        value = query.search.replace(chr(92), chr(92)*2).replace('"', chr(92)+'"')
+        filters["or"] = "(" + ",".join(f'{key}.ilike."*{value}*"' for key in text_fields.split()) + ")"
+    rows, pagination = await counted_page(table, {"select": "*", "order": order, **filters}, page, size)
+    return {"rows": rows, **pagination}
+
+
 @app.get("/api/admin/support-requests")
-async def admin_support_requests(status: str | None = None, _admin: AuthenticatedUser = Depends(require_admin)):
-    params = {"select": "*", "order": "created_at.desc", "limit": "200"}
-    if status in {"open", "in_progress", "resolved", "closed"}:
-        params["status"] = f"eq.{status}"
-    return await table_rows("support_requests", params=params)
+async def admin_support_requests(page: int = 1, query: TableQuery = Depends(), _admin: AuthenticatedUser = Depends(require_admin)):
+    return await admin_page("support_requests", page, query)
 
 
 @app.patch("/api/admin/support-requests/{request_id}")
-async def admin_update_support(request_id: str, body: SupportUpdate, admin: AuthenticatedUser = Depends(require_admin)):
+async def admin_update_support(request_id: UUID, body: SupportUpdate, admin: AuthenticatedUser = Depends(require_admin)):
     changes = body.model_dump(exclude_none=True)
     if not changes:
         raise HTTPException(status_code=422, detail="Provide a status, priority, or admin note to update.")
+    request_id = str(request_id)
+    rows = await table_rows("support_requests", params={
+        "select": "priority,status", "id": f"eq.{request_id}", "limit": "1",
+    })
+    if not rows:
+        raise HTTPException(404, "Support ticket not found.")
+    details = {key: value for key, value in changes.items() if key in ("status", "priority")}
+    previous = {key: rows[0][key] for key in details}
+    params = {"id": f"eq.{request_id}", **{key: f"eq.{value}" for key, value in previous.items()}}
     changes["updated_at"] = datetime.now(timezone.utc).isoformat()
-    result = await request_admin("PATCH", "/rest/v1/support_requests", params={"id": f"eq.{request_id}"}, body=changes, prefer="return=representation")
+    result = await request_admin("PATCH", "/rest/v1/support_requests", params=params,
+                                 body=changes, prefer="return=representation")
+    if not result:
+        raise HTTPException(409, "Ticket changed. Refresh and try again.")
     _support_changed(request_id, public="status" in changes)
-    await audit(admin.id, "support_request_updated", "support_request", request_id, {k: v for k, v in changes.items() if k not in {"admin_notes", "updated_at"}})
+    await audit(admin.id, "support_request_updated", "support_request", request_id, {
+        **details, "previous": previous, "notes_updated": "admin_notes" in changes,
+    })
     return result
 
 
@@ -787,7 +934,9 @@ async def admin_reply_support(request_id: UUID, body: AdminTicketMessage,
     await request_admin("PATCH", "/rest/v1/support_requests", params={"id": f"eq.{request_id}"},
                         body={"status": "in_progress", "updated_at": datetime.now(timezone.utc).isoformat()}, prefer="return=minimal")
     _support_changed(str(request_id))
-    await audit(admin.id, "support_reply", "support_request", str(request_id))
+    await audit(admin.id, "support_reply", "support_request", str(request_id), {
+        "previous": {"status": rows[0]["status"]}, "status": "in_progress",
+    })
     return {"ok": True}
 
 
@@ -798,11 +947,14 @@ async def admin_features(_admin: AuthenticatedUser = Depends(require_admin)):
 
 @app.patch("/api/admin/features/{flag_key}")
 async def admin_set_feature(flag_key: str, body: EnabledUpdate, admin: AuthenticatedUser = Depends(require_admin)):
+    flags = await table_rows("feature_flags", params={"select": "enabled", "flag_key": f"eq.{flag_key}"})
+    if not flags:
+        raise HTTPException(404, "Feature flag not found.")
     result = await request_admin("PATCH", "/rest/v1/feature_flags", params={"flag_key": f"eq.{flag_key}"},
                                  body={"enabled": body.enabled, "updated_by": admin.id, "updated_at": "now()"}, prefer="return=representation")
     if not result:
         raise HTTPException(status_code=404, detail="Feature flag not found.")
-    await audit(admin.id, "feature_flag_changed", "feature_flag", flag_key, {"enabled": body.enabled})
+    await audit(admin.id, "feature_flag_changed", "feature_flag", flag_key, {"enabled": body.enabled, "previous": {"enabled": flags[0]["enabled"]}})
     invalidate_runtime_controls()
     return result[0]
 
@@ -817,22 +969,41 @@ async def admin_update_settings(body: ServiceSettingUpdate, admin: Authenticated
     values = body.model_dump(exclude_none=True)
     if not values:
         raise HTTPException(status_code=422, detail="Provide a setting to update.")
+    settings = await table_rows("service_settings", params={"select": "setting_key,value"})
+    previous = {row["setting_key"]: row["value"] for row in settings if row["setting_key"] in values}
     updated = []
     for key, value in values.items():
         row = await request_admin("PATCH", "/rest/v1/service_settings", params={"setting_key": f"eq.{key}"},
                                   body={"value": value, "updated_by": admin.id, "updated_at": datetime.now(timezone.utc).isoformat()}, prefer="return=representation")
-        if row:
-            updated.extend(row)
-    await audit(admin.id, "service_settings_changed", "service_settings", "", values)
+        if not row:
+            raise HTTPException(503, "Setting missing. Apply the database migrations first.")
+        updated.extend(row)
+    await audit(admin.id, "service_settings_changed", "service_settings", "", {**values, "previous": previous})
     invalidate_runtime_controls()
     return updated
 
 
 @app.get("/api/admin/usage")
-async def admin_usage(_admin: AuthenticatedUser = Depends(require_admin)):
-    return await table_rows("ai_usage_events", params={"select": "*", "order": "created_at.desc", "limit": "200"})
+async def admin_usage(page: int = 1, daily: bool = False, query: TableQuery = Depends(), _admin: AuthenticatedUser = Depends(require_admin)):
+    result = (await admin_page("admin_daily_usage", page, query) if daily
+              else await admin_page("admin_usage_rows", page, query))
+    totals = await table_rows("admin_daily_totals")
+    settings = await table_rows("service_settings", params={"setting_key": "eq.ai_controls"})
+    return {**result, "daily": daily, "totals": totals[0], "controls": settings[0]["value"]}
 
 
 @app.get("/api/admin/audit")
-async def admin_audit(_admin: AuthenticatedUser = Depends(require_admin)):
-    return await table_rows("admin_audit_logs", params={"select": "*", "order": "created_at.desc", "limit": "200"})
+async def admin_audit(page: int = 1, query: TableQuery = Depends(), _admin: AuthenticatedUser = Depends(require_admin)):
+    result = await admin_page("admin_audit_rows", page, query)
+    # Resolve historical references in one query without exposing messages or private notes.
+    tickets = [row for row in result["rows"] if row.get("target_type") == "support_request"]
+    ids = {row["target_label"] for row in tickets
+           if re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", row.get("target_label") or "")}
+    if ids:
+        rows = await table_rows("support_requests", params={
+            "select": "id,subject,contact_email", "id": f"in.({','.join(ids)})",
+        })
+        by_id = {row["id"]: row for row in rows}
+        for entry in tickets:
+            entry["ticket"] = by_id.get(entry.get("target_label"))
+    return result

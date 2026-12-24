@@ -1,0 +1,13 @@
+.schedule-actions { display:flex; align-items:center; gap:16px; flex-wrap:wrap }
+.schedule-entry { padding:18px 0; border-top:1px solid var(--ws-line); margin-top:16px }
+.schedule-entry p,.calendar-card p { margin:7px 0 }
+.schedule-entry .schedule-actions,.calendar-card .schedule-actions { margin-top:14px }
+.schedule-form { display:grid; gap:18px }
+.schedule-form>p { margin:0 }
+.schedule-fields { display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.schedule-fields label,.schedule-form label:has(textarea) { display:grid; gap:6px; min-width:0 }
+.schedule-form :is(input:not([type=checkbox]),textarea,select) { width:100%; min-width:0; padding:12px; border-radius:8px; background:var(--ws-bg); color:inherit; border:1px solid var(--ws-line) }
+.schedule-form textarea { min-height:78px; resize:vertical }
+.schedule-form label { font-size:13px; font-weight:600 }
+.schedule-entry details { padding:8px 0 }
+@media(max-width:680px) { .schedule-fields { grid-template-columns:minmax(0,1fr) } }

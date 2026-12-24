@@ -1,9 +1,25 @@
+import ScreenshotImport from '../../components/ScreenshotImport'
+import { supabase } from '../../supabaseClient'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
 import { useMockInterview } from './useMockInterview'
 import { useFeatureAvailability } from '../../lib/useFeatureAvailability'
 import './interview.css'
+
+function SaveRecap({ application, summary }) {
+  const [status, setStatus] = useState('')
+  async function save() {
+    setStatus('saving')
+    const { error } = await supabase.from('interview_recaps').insert({ company: application.company, role: application.role, summary })
+    setStatus(error ? 'error' : 'saved')
+  }
+  return <div>
+    {status === 'saved' ? <Link to="/interviews">View saved recaps</Link> :
+      <button className="secondary-button" type="button" disabled={status === 'saving'} onClick={save}>Save recap to my account</button>}
+    {status === 'error' && <p role="alert">Could not save this recap. Try again.</p>}
+  </div>
+}
 
 export default function MockInterviewView({ application }) {
   const interview = useMockInterview(application)
@@ -50,6 +66,7 @@ export default function MockInterviewView({ application }) {
               <option value="behavioral">Behavioral</option>
               <option value="role_specific">Role specific</option>
             </select>
+            <ScreenshotImport value={interview.jobDescription} onChange={interview.setJobDescription} limit={8000} disabled={interview.busy} />
             <label className="interview-label" htmlFor="interview-job-description">Job description <span>Optional</span></label>
             <textarea
               id="interview-job-description"
@@ -86,6 +103,7 @@ export default function MockInterviewView({ application }) {
               {!interview.complete && interview.question && <div className="interview-message interview-question"><strong>Interviewer</strong><p>{interview.question}</p></div>}
               {interview.complete && interview.summary && <div className="interview-summary"><strong>Overall feedback</strong><p>{interview.summary}</p></div>}
             </div>
+            {interview.complete && interview.summary && <SaveRecap application={application} summary={interview.summary} />}
             {!interview.complete && (
               <form className="interview-answer-form" onSubmit={sendAnswer}>
                 <label className="interview-label" htmlFor="interview-answer">Your answer</label>

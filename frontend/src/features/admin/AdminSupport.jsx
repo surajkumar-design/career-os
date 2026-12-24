@@ -1,3 +1,5 @@
+import { dateLabel } from '../../lib/dateLabel'
+import DataTable from '../../components/DataTable'
 import { useEffect, useState } from 'react'
 import { adminService } from './adminService'
 import TicketConversation from '../support/TicketConversation'
@@ -10,9 +12,8 @@ async function adminAccess() {
   return { role: 'admin', token: data.session.access_token }
 }
 
-const dateLabel = (value) => value ? new Date(value).toLocaleString() : '—'
 
-export default function AdminSupport({ requests, run, saving, refresh }) {
+export default function AdminSupport({ grid, requests, run, saving, refresh }) {
   const [selectedId, setSelectedId] = useState('')
   const [notes, setNotes] = useState('')
   const [messages, setMessages] = useState([])
@@ -43,14 +44,20 @@ export default function AdminSupport({ requests, run, saving, refresh }) {
 
   return <>
     <p role="status" className="admin-guidance">{connection}</p>
-    <div className="admin-table-wrap"><table><thead><tr><th>Request</th><th>Account email</th><th>Category</th><th>Priority</th><th>Status</th><th>Received</th></tr></thead>
-      <tbody>{requests.map((item) => <tr key={item.id}>
+    <DataTable {...grid} label="Support requests" dateLabel="Received" filters={[
+      ['category', 'Category', ['account_access', 'compromised_account', 'appeal', 'general']],
+      ['priority', 'Priority', ['low', 'normal', 'high', 'urgent']],
+      ['status', 'Status', ['open', 'in_progress', 'resolved', 'closed']],
+    ]} columns={[
+      ['Request', 'subject'], ['Account email', 'contact_email'], ['Category', 'category'],
+      ['Priority', 'priority'], ['Status', 'status'], ['Received', 'created_at'],
+    ]}>{item => <>
         <td><button type="button" className="admin-table-link" onClick={() => choose(item)}>{item.subject}</button><small>{item.message.slice(0, 120)}</small></td>
         <td>{item.contact_email || '—'}</td><td>{item.category.replaceAll('_', ' ')}</td>
         <td><select aria-label={`Priority for ${item.subject}`} value={item.priority} disabled={saving} onChange={(event) => run(() => adminService.updateSupport(item.id, { priority: event.target.value }), 'Priority updated.')}><option>low</option><option>normal</option><option>high</option><option>urgent</option></select></td>
         <td><select aria-label={`Status for ${item.subject}`} value={item.status} disabled={saving} onChange={(event) => run(() => adminService.updateSupport(item.id, { status: event.target.value }), 'Request status updated.')}><option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></td>
         <td>{dateLabel(item.created_at)}</td>
-      </tr>)}</tbody></table>{!requests.length && <p className="admin-empty">No support requests yet.</p>}</div>
+    </>}</DataTable>
     {selected && <section className="admin-review" aria-label="Support request details">
       <h2>{selected.subject}</h2><p>{selected.contact_email || 'No contact email'} · {dateLabel(selected.created_at)}</p>
       <h3>Conversation</h3>

@@ -1,11 +1,18 @@
+import { useLocation } from 'react-router-dom'
+import { usePreferences } from '../settings/preferences'
 import { useState } from 'react'
 import { requestInterviewTurn } from './interviewService'
 
 const maximumQuestions = 5
 
 export function useMockInterview(application) {
-  const [focus, setFocus] = useState('behavioral')
-  const [jobDescription, setJobDescription] = useState('')
+  const { settings } = usePreferences()
+  const [focus, setFocus] = useState(settings.interview_focus)
+  const { round, description } = useLocation().state || {}
+  const [jobDescription, setJobDescription] = useState(() => [
+    typeof round === 'string' && round && 'Interview round: ' + round,
+    typeof description === 'string' && description,
+  ].filter(Boolean).join('\n\n').slice(0, 8000))
   const [question, setQuestion] = useState('')
   const [turns, setTurns] = useState([])
   const [summary, setSummary] = useState('')

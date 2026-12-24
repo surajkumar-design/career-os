@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand'
+import ScreenshotImport from '../../components/ScreenshotImport'
 import { useMatch } from './useMatch'
 import ReadabilityReport from './ReadabilityReport'
 import { useFeatureAvailability } from '../../lib/useFeatureAvailability'
@@ -89,7 +90,7 @@ export default function MatchView({ application }) {
         </div>
         <section className="match-input-panel" aria-labelledby="match-input-title">
           <h2 id="match-input-title">Compare the texts</h2>
-          <p>Paste the job description and upload a resume or enter its text. The API extracts uploaded text for review. Save stores the texts and report in Supabase.</p>
+          <p>Paste the job description or import screenshots. Upload your resume or enter its text. Saving a match stores both texts and the report in Supabase.</p>
           <form onSubmit={(event) => { event.preventDefault(); if (ready && !disabled && !matchUnavailable) match.analyze() }}>
             <div className="resume-upload">
               <label htmlFor="resume-file">Upload resume</label>
@@ -99,6 +100,7 @@ export default function MatchView({ application }) {
               {match.errorTarget === 'upload' && match.error && <span className="feature-message is-error" role="alert">{match.error}</span>}
               {match.busy === 'uploading' && <span role="status">Extracting resume text…</span>}
             </div>
+            <ScreenshotImport value={match.jobDescription} onChange={match.changeDescription} limit={60000} disabled={disabled} />
             <div className="match-fields">
               <label>Job description
                 <textarea value={match.jobDescription} onChange={(event) => match.changeDescription(event.target.value)} maxLength={60000} minLength={20} required disabled={disabled} placeholder="Paste the job description and requirements…" />

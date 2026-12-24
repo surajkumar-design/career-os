@@ -37,6 +37,10 @@ const applicationsSlice = createSlice({
     saving: false,
   },
   reducers: {
+    interviewScheduled(state, action) {
+      const row = state.items.find(item => item.id === action.payload)
+      if (row && ['saved', 'applied'].includes(row.status)) row.status = 'interviewing'
+    },
     clearApplicationMessages(state) {
       state.error = ''
       state.notice = ''
@@ -109,5 +113,5 @@ const applicationsSlice = createSlice({
   },
 })
 
-export const { clearApplicationMessages, resetApplications } = applicationsSlice.actions
+export const { interviewScheduled, clearApplicationMessages, resetApplications } = applicationsSlice.actions
 export default applicationsSlice.reducer

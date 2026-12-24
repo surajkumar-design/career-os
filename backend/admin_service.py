@@ -35,6 +35,14 @@ async def request_admin(method: str, path: str, *, params: dict[str, Any] | None
                                             params=params, json=body)
     except httpx.RequestError as error:
         raise HTTPException(status_code=503, detail="Supabase admin service is temporarily unavailable.") from error
+    if prefer == "count=exact":
+        total = response.headers.get("content-range", "").split("/")[-1]
+        if response.status_code == 416 and total.isdigit():
+            return [], int(total)
+        if response.is_success:
+            if not total.isdigit():
+                raise HTTPException(502, "Database did not return a record count.")
+            return response.json(), int(total)
     if not response.is_success:
         detail = "Supabase admin request failed."
         try:

@@ -1,10 +1,10 @@
-"""Render the support email and export matching hosted Supabase templates."""
+"""Shared Career OS email layout for SMTP and hosted Supabase Auth."""
 
 from html import escape
 from pathlib import Path
 
 
-def render_email(section, title, intro, note, *, button=None, reference=None):
+def render_email(section, title, intro, note, *, button=None, reference=None, code=False):
     action = ""
     if button:
         action = f"""
@@ -13,8 +13,11 @@ def render_email(section, title, intro, note, *, button=None, reference=None):
             <a href="{{{{ .ConfirmationURL }}}}" style="display:inline-block;padding:15px 24px;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px">{escape(button)}</a>
           </td></tr>
         </table>"""
+    elif code:
+        action = '<p style="margin:0;color:#246044;font-size:26px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>'
     elif reference:
         action = f'<p style="margin:0;color:#246044;font-size:14px;font-weight:bold">Ticket reference &nbsp; #{escape(reference)}</p>'
+    action_line = f"      {action.strip()}\n" if action else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -38,8 +41,7 @@ def render_email(section, title, intro, note, *, button=None, reference=None):
       <p style="margin:0 0 14px;color:#246044;font-size:12px;letter-spacing:1.6px;font-weight:bold">{escape(section.upper())}</p>
       <h1 style="margin:0 0 16px;font-size:30px;line-height:1.2;letter-spacing:-0.8px">{escape(title)}</h1>
       <p style="margin:0 0 24px;font-size:16px;line-height:1.6;color:#364d41">{escape(intro)}</p>
-      {action.strip()}
-      <p style="margin:28px 0 0;padding:16px;background:#eef5ef;border-radius:9px;color:#395946;font-size:14px;line-height:1.55">{escape(note)}</p>
+{action_line}      <p style="margin:28px 0 0;padding:16px;background:#eef5ef;border-radius:9px;color:#395946;font-size:14px;line-height:1.55">{escape(note)}</p>
     </td></tr>
     <tr><td style="padding:20px 6px;font-size:13px;line-height:1.6;color:#53685b">Career OS &middot; Your job search workspace<br>This is an automated email. Please do not reply.</td></tr>
   </table>
@@ -56,9 +58,15 @@ def support_email(reference):
     )
 
 
-if __name__ == "__main__":
-    folder = Path(__file__).resolve().parents[1] / "supabase" / "templates"
-    folder.mkdir(exist_ok=True)
+def interview_email(when):
+    return render_email(
+        "Interview reminder", f"Your interview starts in about {when}",
+        "Open Scheduled interviews in Career OS to check the latest time, meeting details and preparation notes.",
+        "For your privacy, we keep company names and meeting links out of reminder emails.",
+    )
+
+
+def auth_templates():
     templates = {
         "confirmation": render_email(
             "Welcome", "Confirm your email",
@@ -75,6 +83,38 @@ if __name__ == "__main__":
             "Use this one-time link to sign in. Then return to the recovery page to finish restoring access to your account.",
             "Never forward this sign-in link. If you didn’t request it, ignore this email.",
             button="Sign in to Career OS"),
+        "email_change": render_email(
+            "Account security", "Confirm your email change",
+            "We received a request to change the email address for your Career OS account. Confirm the change below.",
+            "If you didn’t request this change, leave the link unopened and contact support.",
+            button="Confirm email change"),
+        "invite": render_email(
+            "Invitation", "Join Career OS",
+            "You’ve been invited to track job applications and prepare for interviews with Career OS.",
+            "This invitation is personal. If you weren’t expecting it, you can ignore this email.",
+            button="Accept invitation"),
+        "reauthentication": render_email(
+            "Account security", "Verify your identity",
+            "Enter this code in Career OS to continue.",
+            "Never share this code. If you didn’t request it, you can ignore this email.", code=True),
     }
-    for name, html in templates.items():
+    for key, title in {
+        "password_changed": "Your password was changed",
+        "email_changed": "Your email address was changed",
+        "phone_changed": "Your phone number was changed",
+        "identity_linked": "A sign-in method was linked",
+        "identity_unlinked": "A sign-in method was unlinked",
+        "mfa_factor_enrolled": "A verification method was added",
+        "mfa_factor_unenrolled": "A verification method was removed",
+    }.items():
+        templates[key + "_notification"] = render_email(
+            "Account security", title, "This change was made to your Career OS account. If you made it, no action is needed.",
+            "If you didn’t make this change, reset your password and contact Career OS support immediately.")
+    return templates
+
+
+if __name__ == "__main__":
+    folder = Path(__file__).resolve().parents[1] / "supabase" / "templates"
+    folder.mkdir(exist_ok=True)
+    for name, html in auth_templates().items():
         (folder / f"{name}.html").write_text(html, encoding="utf-8")
